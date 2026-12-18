@@ -26,7 +26,7 @@ const rejects = async (fn, re, what) => {
 // ---------------------------------------------------------------- one version source
 const rel = json("release.json");
 ok(Object.keys(rel).sort().join() === "revision,version", "release.json has exactly version and revision");
-ok(rel.version === "0.2.0" && rel.revision === 3, "release CPP 0.2.0, revision 3 (pinned on purpose: changing it is a deliberate edit)");
+ok(rel.version === "0.2.1" && rel.revision === 4, "release CPP 0.2.1, revision 4 (pinned on purpose: changing it is a deliberate edit)");
 ok(RELEASE.version === rel.version && RELEASE.revision === rel.revision, "installer version.js = release.json");
 ok(json("cpc-installer/package.json").version === rel.version, "package.json = release.json");
 const meta = json("cpc-badge-app/metadata/metadata.json");

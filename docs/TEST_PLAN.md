@@ -26,12 +26,12 @@ Serve the installer folder (`python3 -m http.server -d cpc-installer 8000`) and 
 
 ## 0b. Build and install
 
-- [ ] `make release` succeeds; it prints the image check (`ok … version 0.2.0`) and the manifest. Note the
+- [ ] `make release` succeeds; it prints the image check (`ok … version 0.2.1`) and the manifest. Note the
       SHA-256 and size of `cpc-installer/firmware/cpc-why2025.bin`.
-- [ ] Installer page shows "This installer is for CPP 0.2.0 (revision 3)" and the published build; *Use the
+- [ ] Installer page shows "This installer is for CPP 0.2.1 (revision 4)" and the published build; *Use the
       published build* reports "App checked (size, SHA-256, MD5, built-in hash, version)".
 - [ ] *Check badge* lists the installed apps and free space and writes nothing (badge 1 and 2).
-- [ ] *Install or update CPP* shows the confirmation: install (or update from CPC) of 0.2.0 revision 3, space needed, the apps that stay,
+- [ ] *Install or update CPP* shows the confirmation: install or update (from CPP 0.2.0 / CPC) of 0.2.1 revision 4, space needed, the apps that stay,
       flash regions between 0x420000 and 0xC1FFFF. *Cancel* writes nothing; *Install CPP* completes with
       "installed and checked"; the badge restarts into the launcher; *Chaos Pixel Party* is under Apps (once; no separate *Chaos Paint Canvas*).
 - [ ] Other apps still start; WiFi settings still there.
@@ -41,7 +41,7 @@ Serve the installer folder (`python3 -m http.server -d cpc-installer 8000`) and 
 
 ## 1. Single badge (no radio needed)
 
-- [ ] Start screen appears (rainbow band, PAINTER / BEACON) and shows "CPP 0.2.0 (revision 3)". `S` opens Setup, values can be edited and survive a
+- [ ] Start screen appears (rainbow band, PAINTER / BEACON) and shows "CPP 0.2.1 (revision 4)" and `Bluetooth: OFF`. `S` opens Setup, values can be edited and survive a
       restart of the app.
 - [ ] Beacon role: canvas fills about 90% of the screen, palette strip at the bottom.
 - [ ] Arrows move the cursor, holding repeats, Shift moves by 4. Space paints, Backspace erases, Tab/`,`/`.` change
@@ -103,3 +103,52 @@ Keep a serial log running on the badge under test when something fails:
 - [ ] Beacon menu: Export saved drawing to SD card (with a card inserted, after drawing and waiting 10 s). Open the
       file on a computer in the installer's *Current Drawing Status*: same picture as the badge.
 - [ ] Exit to the launcher and start CPP again: no "previous run stopped" warning after a normal exit.
+
+## 9. CPP 0.2.1 hardware test (two WHY2025 badges)
+
+Only results from a physical badge count here; record them in `HARDWARE_TEST_REPORT.md` with date, badge
+(A/B) and the start-screen version (`CPP 0.2.1 (revision 4)`). Keep a serial log running on at least one badge
+(`idf.py -p /dev/ttyUSB0 monitor` in `cpc-badge-app`, side port) and keep `build/why2025/application.elf` of the
+installed build: a blue screen can then be decoded. Install only with the web flasher (never `idf.py flash`).
+
+**Before:** note the launcher's app list and one WiFi network the launcher knows.
+
+### 9a. The beacon crash (most important)
+
+- [ ] 1. Badge A: Setup → zone **Z9** (never used) → Beacon. Status screen reaches *Advertising: painters can connect*. No blue screen.
+- [ ] 2. Draw a few pixels on A (or from badge B as painter). Wait at least 15 s (snapshot every 10 s).
+- [ ] 3. Esc → launcher (the saved drawing for Z9 is now in `/int/cpc/`).
+- [ ] 4. Start CPP on A again → Beacon (same venue, zone Z9). **No blue screen**; the drawing is back.
+- [ ] 5. Repeat step 4 three times in a row.
+- [ ] 6. Zone **D2** (the zone used before 0.2.1, if it has a saved file): Beacon starts, the old drawing is back.
+- [ ] 7. A third zone (e.g. A1): draw, exit, restart: each zone keeps its own drawing.
+
+### 9b. The Bluetooth switch
+
+- [ ] 8. Start screen shows `Bluetooth: OFF`. **B** → `STARTING…` (step named) → `ON` within about 10 s.
+- [ ] 9. **B** again → `STOPPING` → `OFF`. Press B quickly twice: the second press says "please wait".
+- [ ] 10. B on before the role, then **Painter**: the header goes to *searching…* without another Bluetooth start.
+- [ ] 11. In Painter: B (and F1 menu → Bluetooth) switches off → header *Bluetooth off (B: on)*; B → on → searching again.
+- [ ] 12. B on before the role, then **Beacon**: status screen *Bluetooth on, advertising starting* → *Advertising: painters can connect*.
+- [ ] 13. In Beacon: B off → *Bluetooth off: painters cannot find this beacon*; painter B loses the beacon; B on → advertising again, painter reconnects.
+- [ ] 14. Ten ON/OFF cycles on one badge: still works; note `heap` in the serial log before and after if shown.
+
+### 9c. Two badges
+
+- [ ] 15. A Beacon, B Painter: B shows *beacon found* → *beacon selected: connecting* → *connected: authorizing* → *connected: draw!*
+- [ ] 16. Painter menu: choose this beacon (manual), and *prefer this beacon*; both still work.
+- [ ] 17. Draw on B: appears on A within about a second; draw on A: appears on B.
+- [ ] 18. Walk away with B until it loses the beacon, come back: it reconnects by itself.
+- [ ] 19. Switch Bluetooth off and on on the beacon during a session: the painter reconnects, the drawing is intact.
+- [ ] 20. Wrong passphrase on B: *refused by beacon*; other venue ID: *only beacons of another venue*.
+
+### 9d. Nothing else changed
+
+- [ ] 21. Launcher starts; all other apps still listed and start.
+- [ ] 22. The noted WiFi network still connects from the launcher.
+- [ ] 23. The saved drawings are still there (steps 4, 6, 7 after the other tests).
+- [ ] 24. The flasher's confirmation for 0.2.1 listed only regions inside 0x420000–0xC1FFFF.
+
+### 9e. When Bluetooth is not available
+
+- [ ] 25. If a start fails: the start screen shows `Bluetooth: ERROR` and the step; B tries again. Note the step and error.

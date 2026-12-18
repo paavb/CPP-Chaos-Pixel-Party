@@ -27,15 +27,16 @@ No server, no WiFi, no accounts: badges talk to each other directly.
 
 ## Status at a glance
 
-**Release 0.2.0, revision 3: prepared, not yet published, not yet run on hardware.** Details in
-`PROJECT_STATUS.md` and `HARDWARE_TEST_REPORT.md`.
+**Version 0.2.1, revision 4: test build — beacon crash fixed, Bluetooth switch (B) everywhere. Not yet built
+with ESP-IDF in the preparation workspace, not yet run on hardware, not released.** Details in
+`PROJECT_STATUS.md`, `docs/RELEASE_NOTES_0.2.1.md` and `HARDWARE_TEST_REPORT.md`.
 
 | | |
 | --- | --- |
-| Automatically tested (desktop) | core (608 checks, also under ASan/UBSan), badge editor (69) and Bluetooth state machine (193), web flasher (over 7,800 checks against a simulated badge), AppFS images read back with the launcher project's own reader, flasher pages in headless Chromium (56) |
-| Compiled | the desktop-testable parts with `-Werror`. **The CPP 0.2.0 firmware has not been built with ESP-IDF yet** (see `INSTALLATION.md`, step 2) |
-| Tested on real hardware | CPC 0.1.0: built, installed via the web flasher and started on two badges by the owner; read-only flash checksum test passed. See `HARDWARE_TEST_REPORT.md` for what is and is not proven |
-| Not yet tested | CPP 0.2.0 on a badge; Bluetooth OFF/ON; reconnection; SD export |
+| Automatically tested (desktop) | core (608 checks, also under ASan/UBSan), persistence under the badge's 16 KB stack (5,048), badge editor (69), Bluetooth state machine and switch (387), web flasher (over 7,800 checks against a simulated badge), AppFS images read back with the launcher project's own reader, flasher pages in headless Chromium (56) |
+| Compiled | all badge sources against the real ESP-IDF 6.0.2 headers with a 2048-byte stack-frame limit (`make syntax`). The 0.2.1 firmware has **not** been built with ESP-IDF yet; 0.2.0 was, by the owner |
+| Tested on real hardware | CPC 0.1.0 installed and started on two badges; an earlier two-badge session where painter and beacon connected and exchanged drawings (owner's report); CPP 0.2.0 installed, beacon crashed with a saved zone (fixed in 0.2.1). See `HARDWARE_TEST_REPORT.md` |
+| Not yet tested | CPP 0.2.1 on a badge; Bluetooth switch on hardware; reconnection; SD export |
 | Experimental | everything Bluetooth between badges; the credential scheme (home tests only) |
 
 ## Supported hardware
@@ -62,6 +63,9 @@ Other Tanmatsu devices are not supported by this release.
 | `docs/REBRANDING_AUDIT.md` | what was renamed from CPC to CPP and what deliberately was not |
 | `docs/TANMATSU_UPSTREAM_PLAN.md` | plan for adding CPP to the official Tanmatsu app repository |
 | `docs/GITHUB_RELEASE_PLAN.md` | how this repository and its releases are published |
+| `docs/DEVELOPMENT_HISTORY.md` | every version: what, why, files, tests, hardware tests, open points |
+| `docs/BLUETOOTH_ARCHITECTURE.md` | Bluetooth layers, the switch, why switching is safe |
+| `docs/RELEASE_NOTES_0.2.1.md` | 0.2.1: changes, build, install, rollback |
 
 ## Quick start
 

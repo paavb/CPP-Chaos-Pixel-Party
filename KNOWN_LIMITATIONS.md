@@ -1,11 +1,21 @@
-# Known limitations – CPP 0.2.0
+# Known limitations – CPP 0.2.1 (test build)
+
+## New in 0.2.1
+
+- 0.2.1 has not been built with ESP-IDF in the preparation workspace nor run on a badge yet.
+- Memory use over many Bluetooth on/off cycles is not measured on hardware yet.
+- Choosing Painter or Beacon switches Bluetooth on, also when it was switched off on the start screen.
+- A crash still shows as a blue screen (the WHY2025 configuration halts the chip on a panic); only the serial log
+  names the cause.
+
+## From 0.2.0
 
 > Experimental software, developed with the assistance of AI tools; not comprehensively tested or independently
 > audited. Functionality, compatibility and reliability are not guaranteed.
 
 ## Testing
 
-- CPP 0.2.0 has not run on a badge. The CPP firmware has not been built with ESP-IDF yet (`HARDWARE_TEST_REPORT.md`).
+- CPP 0.2.0 was built and installed by the owner; its beacon crashed with a saved zone (fixed in 0.2.1).
 - Bluetooth between badges, Bluetooth OFF/ON (stopping and restarting the ESP32-C6's controller over ESP-Hosted),
   reconnection and the SD export are untested on hardware or tested only once.
 - The web flasher is tested against a simulated badge and once against real badges (CPC 0.1.0 install); not yet with

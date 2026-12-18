@@ -8,7 +8,7 @@ import esp_image  # noqa: E402
 import release  # noqa: E402
 
 ROOT = release.ROOT
-CURRENT = release.load()  # the release being prepared (CPP 0.2.0 revision 3 at the time of writing)
+CURRENT = release.load()  # the release being prepared (CPP 0.2.1 revision 4 at the time of writing)
 
 
 def make_image(size=300_000, seed=1, version=None):
@@ -168,7 +168,7 @@ class ReleaseFile(unittest.TestCase):
 
     def test_current(self):
         # pinned on purpose: changing the release is a deliberate edit of release.json AND of this line
-        self.assertEqual(release.load(), {"version": "0.2.0", "revision": 3})
+        self.assertEqual(release.load(), {"version": "0.2.1", "revision": 4})
 
     def test_invalid(self):
         for text in ('{"version": "0.1", "revision": 1}', '{"version": "0.1.0", "revision": 0}',

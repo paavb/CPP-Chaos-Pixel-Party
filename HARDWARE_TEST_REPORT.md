@@ -7,7 +7,25 @@
 This report separates five kinds of evidence. Only "tested on real hardware" says anything about a badge, and only
 for what is listed there. The detailed evidence log from the CPC phase stays in `HARDWARE_COMPATIBILITY.md`.
 
-Status for **CPP 0.2.0, revision 3**, 2026-12-18.
+Status for **CPP 0.2.1, revision 4 (test build)**, 2026-12-18. The 0.2.0 sections below are kept as they were
+written, with the owner's 0.2.0 build and hardware observation added.
+
+## CPP 0.2.1, revision 4 — summary
+
+| Kind | Status |
+| --- | --- |
+| Host tests (`make test`) | green: release 13; core 608 (+ ASan/UBSan); persistence under a 16 KB stack 5,048 (new); editor 69; Bluetooth state 387 (was 193); installer 7,850; AppFS reference reader; flasher pages 56; previews |
+| Regression proof | the 0.2.0 `cpc_authority_load()` fails the new compiler guard (20,528-byte frame) and crashes the 16 KB stack test |
+| Compiler check (`make syntax`) | 13/13 badge and core sources compile against the real ESP-IDF 6.0.2, NimBLE, ESP-Hosted and BSP headers, with the 2048-byte stack limit |
+| ESP-IDF build | **not done yet** (to be run on the owner's machine: `docs/RELEASE_NOTES_0.2.1.md`) |
+| Installer tests | green (unchanged write limits: AppFS 0x420000–0xC1FFFF, free pages, app list last) |
+| Hardware tests | **none yet**: checklist in `docs/TEST_PLAN.md` section 9 |
+
+| Build | SHA-256 | Size | Built by / where |
+| --- | --- | --- | --- |
+| CPP 0.2.1 rev 4 | *to be filled in by `make release`* | | |
+
+## CPP 0.2.0, revision 3 (as prepared, with later additions)
 
 ## 1. Automatically tested (desktop, `make test`)
 
@@ -50,7 +68,7 @@ The CPP metadata was also validated against the JSON schema of the Tanmatsu app 
 
 | Build | SHA-256 | Size | Built by / where |
 | --- | --- | --- | --- |
-| CPP 0.2.0 rev 3 | *to be filled in by `make release`* | | |
+| CPP 0.2.0 rev 3 | `9a51cc8812faf93b13a056593f297100d483be09fcdb1de7542f0c46a866463e` (MD5 `bf89f6c490acfa871cc9dc881572f2a1`) | 959,760 bytes | owner, Debian, ESP-IDF 6.0.2 (patched), 2026-12-18 |
 
 ## 3. Tested on real hardware
 
@@ -61,7 +79,8 @@ All by the owner, with two WHY2025 badges.
 | 2026-12-15 | — | read-only flash checksum test (`hwtest.html`) | partition table, AppFS metadata, ota_0, ota_1 and 1 MB AppFS checksums matched; one bootloader-start checksum timed out at esptool's 3 s minimum (since raised to 8 s; re-test pending) |
 | 2026-12-15 | CPC 0.1.0 | ESP-IDF build, install with the web flasher into AppFS, start | built, installed, started on two badges |
 | 2026-12-15 | CPC 0.1.0 | Bluetooth | painter badge reached *scanning* (the BLE stack came up); beacon badge showed a blue screen; no link between the badges. This led to the 0.1.1 diagnostics |
-| *to fill in* | *CPC 0.1.x* | two badges working together on a shared drawing | **reported by the owner, not yet documented here.** Record version, date, which steps worked (beacon ACTIVE, painter ready, drawing visible on both) and any serial log |
+| not recorded | not recorded | two badges working together | **owner's report:** Painter and Beacon found each other, connected and exchanged drawings almost immediately. Version, date and circumstances were not written down |
+| 2026-12-18 | CPP 0.2.0 | choose Beacon | **blue screen almost at once** (owner's report). Cause found in the source and fixed in 0.2.1: stack overflow in `cpc_authority_load()` when a saved zone exists (`docs/DEVELOPMENT_HISTORY.md`). No serial log of this crash yet |
 
 **What this does and does not show.** A successful session between two badges shows that the core path (beacon
 advertising, painter discovery, authentication, drawing synchronisation) can work on real hardware for that

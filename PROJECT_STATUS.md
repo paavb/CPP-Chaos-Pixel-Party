@@ -5,8 +5,8 @@
 | | |
 | --- | --- |
 | Product | Chaos Pixel Party (CPP), formerly Chaos Paint Canvas (CPC) |
-| Current version | **0.2.0, revision 3**: prepared, not published, not built with ESP-IDF, not run on hardware |
-| Previous releases | CPC 0.1.0 (revision 1, first release, built and installed by the owner), CPC 0.1.1 (revision 2, diagnostics) |
+| Current version | **0.2.1, revision 4: test build** — source ready, all automatic tests green; not yet built with ESP-IDF here, not yet on hardware, not released |
+| Previous | CPP 0.2.0 rev 3 (built and installed by the owner; beacon crash with saved zones), CPC 0.1.1 rev 2, CPC 0.1.0 rev 1 |
 | Target | WHY2025 badge (ESP32-P4 + ESP32-C6) with the Tanmatsu launcher |
 | Licence | MIT |
 
@@ -14,27 +14,25 @@
 > or independently audited. It is experimental software, and functionality, compatibility and reliability are not
 > guaranteed.
 
-## Done in 0.2.0
+## Done in 0.2.1
 
-- Visible rename to Chaos Pixel Party in the badge app, launcher metadata and web flasher.
-- Compatibility kept: slug, Bluetooth protocol, beacon name, settings, storage, file format (`docs/REBRANDING_AUDIT.md`).
-- Update path CPC 0.1.x → CPP tested in the flasher's plan tests (same slug = update; other apps kept; new title).
-- Launcher metadata checked against the Tanmatsu app-repository schema.
-- Documentation for first-time users: README, installation, update, user manual, test report, limitations.
-- Repository prepared for GitHub (`docs/GITHUB_RELEASE_PLAN.md`); upstream plan (`docs/TANMATSU_UPSTREAM_PLAN.md`).
+- Beacon crash (blue screen) found and fixed: stack overflow in `cpc_authority_load()`; stack limit enforced at
+  build time; persistence tested with the badge's 16 KB stack.
+- Bluetooth switch (B) before the role and in Painter and Beacon; one rule on every screen; no double
+  ESP-Hosted start; beacon advertising shown apart from Bluetooth; painter status in plain words.
+- Build works in folders with spaces (Ninja).
+- Development history, Bluetooth architecture, release notes, test plan section 9.
 
 ## Next steps (in order)
 
-1. Owner: run `make syntax` and `make release` locally (or let GitHub Actions build); record SHA-256 and size.
-2. Owner: hardware checklist in `HARDWARE_TEST_REPORT.md` section 4, with two badges (needs a go-ahead to flash).
-3. Owner: record the earlier successful two-badge session in `HARDWARE_TEST_REPORT.md`.
-4. Publish on GitHub (repository `CPP`), enable Pages, tag `v0.2.0`, publish the release.
-5. Add `repository_url` to `metadata.json`; prepare the upstream PR (needs approval).
+1. Owner: `make test`, `make syntax`, `make release` (Ninja installed); record size, SHA-256, MD5.
+2. Owner: install with the web flasher on both badges; `docs/TEST_PLAN.md` section 9, above all the beacon restart
+   with a used zone. Keep a serial log running.
+3. Only when that passed: mark 0.2.1 as a release (tag `v0.2.1`), fill in the hashes in the release notes.
+4. GitHub publication and upstream PR as planned in `docs/GITHUB_RELEASE_PLAN.md` / `docs/TANMATSU_UPSTREAM_PLAN.md`
+   (each needs the owner's approval).
 
 ## Open decisions
 
-- GitHub account/organisation for the repository, and whether the slug's `io.github.chaospaintcanvas` should
-  match it (`docs/APP_IDENTITY.md`, `docs/REBRANDING_AUDIT.md` category 4).
-- Beacon Bluetooth name `CPC-<zone>`: keep, or migrate together with CPC Map and CPP Android.
-- Renaming the `cpc-*` folders.
-- Publishing the AI development notes (`CLAUDE.md`, `docs/STARTER_PACK.md`), kept local for now.
+- Should choosing a role switch Bluetooth on when the user switched it off on the start screen? (0.2.1: yes.)
+- GitHub account and the slug's `io.github.chaospaintcanvas`; beacon name `CPC-<zone>`; renaming `cpc-*` folders.

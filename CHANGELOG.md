@@ -1,5 +1,29 @@
 # Changelog
 
+## CPP 0.2.1 (revision 4) — test build, prepared 2026-12-18
+
+**Not released: not yet built with ESP-IDF in the preparation workspace and not yet run on a badge.**
+Details, causes and evidence: `docs/DEVELOPMENT_HISTORY.md`; notes: `docs/RELEASE_NOTES_0.2.1.md`.
+
+- **Beacon crash fixed (blue screen).** `cpc_authority_load()` kept a 20 KB copy of the canvas administration on
+  the 16 KB main-task stack; every beacon start with a saved zone overflowed it. It now fills the target in
+  place after validating everything; a rejected file leaves the target untouched.
+- **Stack guard.** Functions above 2048 bytes of stack are a build error (core, badge app, compiler check). New
+  test: persistence and beacon restart in a thread with the badge's 16 KB stack (5,048 checks); the 0.2.0 code
+  fails it.
+- **Bluetooth switch everywhere.** The BLE task exists from app start: **B** switches Bluetooth on the start
+  screen (before the role), in Painter and in Beacon (canvas and status screen); the F1 menu item switches too;
+  F2 shows details. ON/OFF only after confirmation; busy while a request runs; ERROR names the step.
+- **No double ESP-Hosted start.** Switching on again no longer re-initialises ESP-Hosted (also WiFi); OFF only
+  stops the NimBLE host and the C6's BLE controller.
+- **Clearer status.** Beacon: Bluetooth and advertising shown separately (starting / active / paused / error).
+  Painter: searching: no beacon found, beacon found, beacon selected: connecting, connected: authorizing,
+  connected: draw!, refused by beacon, Bluetooth not available.
+- **Build in folders with spaces.** `make release` always uses Ninja and says so when it is missing.
+- Tests: Bluetooth state 387 checks (was 193), persistence 5,048 (new); all other suites unchanged and green.
+- Documentation: `docs/DEVELOPMENT_HISTORY.md`, `docs/BLUETOOTH_ARCHITECTURE.md`, `docs/RELEASE_NOTES_0.2.1.md`,
+  test plan section 9, updated user manual, installation, update guide, test report.
+
 ## CPP 0.2.0 (revision 3) — Chaos Pixel Party, prepared 2026-12-18
 
 The app is renamed from **Chaos Paint Canvas (CPC)** to **Chaos Pixel Party (CPP)**. Functionally identical to

@@ -1,3 +1,20 @@
+# Updating Chaos Pixel Party (CPP)
+
+## From CPP 0.2.0 to 0.2.1 (test build)
+
+0.2.1 fixes the beacon crash and adds the Bluetooth switch (`docs/RELEASE_NOTES_0.2.1.md`). Settings, drawings,
+protocol and the app's identity are unchanged.
+
+1. Build 0.2.1 (`make release`; Ninja needed) and serve its flasher: `python3 -m http.server -d cpc-installer 8000`.
+2. *Use the published build* → *Install or update CPP*. The confirmation must say **update**, installed
+   revision **3**, new revision **4**, your other apps listed as staying, regions inside 0x420000–0xC1FFFF.
+3. After "updated and checked": the start screen shows `CPP 0.2.1 (revision 4)` and `Bluetooth: OFF`.
+4. Run `docs/TEST_PLAN.md` section 9.
+
+**Rollback to 0.2.0:** serve the flasher of your 0.2.0 folder (it holds the 0.2.0 build, SHA-256
+`9a51cc88…463e`) and install it: shown as a downgrade from 4 to 3; settings and drawings stay. 0.2.0 still has
+the beacon crash with saved zones. Never overwrite or delete the 0.2.0 folder or its build.
+
 # Updating to Chaos Pixel Party (CPP) 0.2.0
 
 > Experimental software, developed with the assistance of AI tools; not comprehensively tested or independently

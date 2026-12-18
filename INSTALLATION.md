@@ -33,8 +33,11 @@ published build is present.
 **b. Build it yourself on Debian.** ESP-IDF **v6.0.2** with the WHY2025 PSRAM patch is required (the same as every
 WHY2025 launcher app).
 
+Ninja is required (`make release` refuses to build without it): CMake's make generator breaks on folder paths
+with spaces, such as `.../Dev AI/...`.
+
 ```sh
-# ESP-IDF's prerequisites, plus a C compiler and Node.js for the tests
+# ESP-IDF's prerequisites (ninja-build included), plus a C compiler and Node.js for the tests
 sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache \
                      libffi-dev libssl-dev dfu-util libusb-1.0-0 build-essential nodejs
 
@@ -129,8 +132,8 @@ starting that copy: remove it first (launcher or *Remove CPP*) or update over US
 
 ## Uninstall
 
-*Remove CPP* changes only the app list. Saved settings (NVS namespace `cpc`) and artwork (`/int/cpc`) stay; delete
-them in the launcher's file tools if you want them gone.
+*Remove CPP* changes only the app list. Saved settings (NVS namespace `cpc`) and artwork (`/int/cpc`) stay on the badge, so a
+later install finds them again.
 
 ## If something goes wrong
 
