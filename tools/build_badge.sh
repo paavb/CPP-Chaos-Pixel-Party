@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds the CPC badge app for the WHY2025 badge.
+# Builds the CPP badge app for the WHY2025 badge (AppFS app; never use idf.py flash for it: that would
+# write a bootloader and partition table over the launcher's).
 # Needs ESP-IDF v6.0.2 (IDF_PATH set, or ./esp-idf) with the WHY2025 PSRAM patch applied once:
+#   sudo apt-get install ninja-build    (needed: see below)
 #   git clone -b v6.0.2 --recursive https://github.com/espressif/esp-idf.git esp-idf
 #   ./esp-idf/install.sh esp32p4
 #   tools/get_deps.sh && third_party/why2025-tanmatsu/tools/patch_esp_idf.sh "$PWD/esp-idf"
@@ -12,7 +14,22 @@ export IDF_PATH=${IDF_PATH:-$ROOT/esp-idf}
 # shellcheck disable=SC1091
 source "$IDF_PATH/export.sh" > /dev/null
 cd "$ROOT/cpc-badge-app"
-idf.py -B build/why2025 -DSDKCONFIG=sdkconfig_why2025 \
+# Paths with spaces (e.g. ".../Dev AI/...") break CMake's Unix Makefiles generator: make cuts the linker-script
+# target at the space ("No rule to make target '/home/.../Dev'"). Ninja handles them, so the build always uses
+# Ninja and refuses to fall back to make. (CPP 0.2.1, seen on the owner's machine with 0.2.0.)
+if ! command -v ninja > /dev/null 2>&1; then
+  echo "Ninja is needed to build CPP (also because this folder path may contain spaces)." >&2
+  echo "Install it, then run make release again:  sudo apt-get install ninja-build" >&2
+  exit 1
+fi
+cache=build/why2025/CMakeCache.txt
+if [ -f "$cache" ] && ! grep -q '^CMAKE_GENERATOR:INTERNAL=Ninja$' "$cache"; then
+  # configured earlier with another generator (make): CMake refuses to switch, so start this folder afresh.
+  # It holds generated build files only; sources, settings and releases are elsewhere.
+  echo "build/why2025 was configured with another generator than Ninja: removing it and configuring again." >&2
+  rm -rf build/why2025
+fi
+idf.py -G Ninja -B build/why2025 -DSDKCONFIG=sdkconfig_why2025 \
   -DSDKCONFIG_DEFAULTS="sdkconfigs/general;sdkconfigs/why2025;sdkconfigs/cpc" -DIDF_TARGET=esp32p4 build "$@"
 # The AppFS bootloader maps at most 50 x 64 KB of an app: like the upstream WHY2025 build scripts, stay below
 # that (the same limit as cpc-installer/js/limits.js and tools/esp_image.py).
