@@ -10,3 +10,19 @@ esp-idf/
 cpc-installer/test/out/
 cpc-badge-app/test/build/
 __pycache__/
+
+# Local development notes for AI-assisted work: kept in the folder, not published (see docs/GITHUB_RELEASE_PLAN.md)
+/CLAUDE.md
+/docs/STARTER_PACK.md
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+node_modules/
+
+# Build output of `make release`: published as GitHub release assets and built by CI, not committed
+/cpc-installer/firmware/cpc-why2025.bin
+/cpc-installer/firmware/manifest.json
+/dist/

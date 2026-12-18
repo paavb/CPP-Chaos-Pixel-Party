@@ -1,0 +1,66 @@
+# Updating to Chaos Pixel Party (CPP) 0.2.0
+
+> Experimental software, developed with the assistance of AI tools; not comprehensively tested or independently
+> audited. Functionality, compatibility and reliability are not guaranteed.
+
+## From Chaos Paint Canvas (CPC) 0.1.0 or 0.1.1
+
+CPP 0.2.0 is CPC under its new name. The update keeps everything:
+
+| What | After the update |
+| --- | --- |
+| App in the launcher | one entry, now called **Chaos Pixel Party** (same slug `io.github.chaospaintcanvas.cpc`, revision 3) |
+| Settings: venue ID, passphrase, zone, nickname, selection mode | kept (NVS namespace `cpc`) |
+| Saved drawings `/int/cpc/`, exports `/sd/cpc/*.cpcz` | kept, same format |
+| Bluetooth | protocol unchanged compared with CPC 0.1.1 (same UUIDs, same beacon name `CPC-<zone>`, same authentication); mixing CPP and CPC badges is expected to work but has not been tested on hardware |
+| Other apps, launcher, WiFi settings, radio firmware | not touched |
+
+Steps:
+
+1. Open the CPP 0.2.0 web flasher (published page or `python3 -m http.server -d cpc-installer 8000`).
+2. Connect the badge (side USB-C port), *Choose serial port*.
+3. *Use the published build* (or choose your own 0.2.0 build).
+4. *Install or update CPP*. The confirmation must say **update**, show the installed revision (1 or 2) and the new
+   revision **3**, and list your other apps as staying. If it says *install* while CPC is on the badge, cancel and
+   report it.
+5. After "updated and checked" the badge restarts into the launcher. Check:
+   - *Apps* shows **Chaos Pixel Party** once, no separate *Chaos Paint Canvas*;
+   - the start screen shows `CPP 0.2.0 (revision 3)`;
+   - Setup (`S`) still shows your venue ID and zone;
+   - your other apps still start; WiFi still connects.
+
+**Mixed groups:** the firmware of CPP 0.2.0 differs from CPC 0.1.1 only in text on screen and in the log, so CPC 0.1.1
+and CPP 0.2.0 badges should work together. This is derived from the source, not tested on hardware; when in doubt,
+update all badges.
+
+## From an earlier CPP
+
+Same steps. The confirmation shows a lower or equal installed revision. The flasher warns when you are about to
+install an **older** revision ("this is a downgrade") or the same revision ("this reinstalls it").
+
+## If the update is interrupted
+
+Nothing is lost: the new copy goes into free pages and the app list switches over only at the very end. Reconnect
+and click *Install or update CPP* again.
+
+## Rollback to CPC 0.1.1
+
+Rollback means installing the previous release over CPP, with the flasher of that release (each flasher only
+accepts builds of its own version):
+
+1. Unpack the archived `Chaos Paint Canvas 0.1.1` release (or check out tag `cpc-v0.1.1`) and build it
+   (`make release`), or use its already built `cpc-installer/firmware/`.
+2. Serve that release's flasher: `python3 -m http.server -d cpc-installer 8000`.
+3. *Install or update CPC*. The confirmation shows the installed revision 3 and the new revision 2, marked as a
+   downgrade. Confirm.
+
+Settings and drawings stay; the app is called *Chaos Paint Canvas* again. Alternatively: *Remove CPP*, then install
+CPC 0.1.1 as a new install.
+
+The CPC 0.1.1 source and release files are kept unchanged (tag `cpc-v0.1.1`, and the original archive on the
+owner's machine). Never overwrite them.
+
+## Where the version lives
+
+`release.json` is the only source. `python3 tools/release.py show` prints it; `make release` refuses to package a
+build whose embedded version differs. Details in `docs/RELEASING.md`.

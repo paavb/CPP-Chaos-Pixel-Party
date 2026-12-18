@@ -1,0 +1,94 @@
+# Hardware and test report
+
+> This project has been developed with the assistance of AI tools. The software has not been comprehensively tested
+> or independently audited. It is experimental software, and functionality, compatibility and reliability are not
+> guaranteed.
+
+This report separates five kinds of evidence. Only "tested on real hardware" says anything about a badge, and only
+for what is listed there. The detailed evidence log from the CPC phase stays in `HARDWARE_COMPATIBILITY.md`.
+
+Status for **CPP 0.2.0, revision 3**, 2026-12-18.
+
+## 1. Automatically tested (desktop, `make test`)
+
+Run on 2026-12-18 on the prepared CPP 0.2.0 tree; the same suite also ran on the unchanged CPC 0.1.1 baseline
+before any change. Both green.
+
+| Suite | Result (CPP 0.2.0) |
+| --- | --- |
+| Release version source and packaging (`tools/test_release.py`, incl. upstream metadata rules) | 13 tests OK |
+| Core (`cpc-core`), also under AddressSanitizer/UBSan | 608 checks, 0 failed (both builds) |
+| Badge text editor, also under ASan/UBSan | 69 checks, 0 failed |
+| Bluetooth state machine, also under ASan/UBSan | 193 checks, 0 failed |
+| Flasher plan (incl. 6 new checks for the CPC→CPP update path) | 67 checks passed |
+| Interruptions and reads | 486 passed |
+| Module imports | 10 passed |
+| Session flow against a simulated badge | 5,541 passed |
+| `flashMd5sum` failure modes | 1,329 passed |
+| Serial diagnosis | 60 passed |
+| Drawing snapshots | 18 passed |
+| Checksum timeouts | 48 passed |
+| Read-only hardware test guard | 112 passed |
+| Release and binary checks | 179 passed |
+| AppFS images read back with the launcher project's own reader | valid, data identical (also fragmented) |
+| Flasher pages in headless Chromium | 56 passed |
+| Screen previews (`make preview`) | rendered; start screen checked by eye: title and version fit |
+
+These tests run the real installer code against a simulated 16 MB badge flash built from the real WHY2025
+partition table and an empty AppFS image. They prove the logic, not the behaviour of a real serial link or radio.
+
+The CPP metadata was also validated against the JSON schema of the Tanmatsu app repository
+(`Nicolai-Electronics/app-repository`, commit `2e6fff1`): valid. The CPC 0.1.1 description would have failed it.
+
+## 2. Successfully compiled
+
+| What | Status |
+| --- | --- |
+| Core and badge parts that run on a PC | compiled with gcc `-Werror` (part of `make test`) |
+| Badge sources against the real ESP-IDF v6.0.2 / NimBLE / ESP-Hosted / BSP headers (`make syntax`) | **not run for 0.2.0**: the ESP-IDF download broke off twice where this release was prepared. 0.2.0 changes only string literals in the firmware, so the result of CPC 0.1.1 (all 13 sources compile) is expected to hold; **run it locally** |
+| Full ESP-IDF build of CPP 0.2.0 (`make release`) | **not done yet**. Run locally or let GitHub Actions do it after the push; record SHA-256 and size below |
+
+| Build | SHA-256 | Size | Built by / where |
+| --- | --- | --- | --- |
+| CPP 0.2.0 rev 3 | *to be filled in by `make release`* | | |
+
+## 3. Tested on real hardware
+
+All by the owner, with two WHY2025 badges.
+
+| Date | Version | What | Result |
+| --- | --- | --- | --- |
+| 2026-12-15 | — | read-only flash checksum test (`hwtest.html`) | partition table, AppFS metadata, ota_0, ota_1 and 1 MB AppFS checksums matched; one bootloader-start checksum timed out at esptool's 3 s minimum (since raised to 8 s; re-test pending) |
+| 2026-12-15 | CPC 0.1.0 | ESP-IDF build, install with the web flasher into AppFS, start | built, installed, started on two badges |
+| 2026-12-15 | CPC 0.1.0 | Bluetooth | painter badge reached *scanning* (the BLE stack came up); beacon badge showed a blue screen; no link between the badges. This led to the 0.1.1 diagnostics |
+| *to fill in* | *CPC 0.1.x* | two badges working together on a shared drawing | **reported by the owner, not yet documented here.** Record version, date, which steps worked (beacon ACTIVE, painter ready, drawing visible on both) and any serial log |
+
+**What this does and does not show.** A successful session between two badges shows that the core path (beacon
+advertising, painter discovery, authentication, drawing synchronisation) can work on real hardware for that
+build. It does **not** validate: Bluetooth OFF/ON, reconnection after range loss or restart, more than two badges,
+several beacons, interference, long sessions, the SD export, or CPP 0.2.0 itself.
+
+## 4. Not yet tested
+
+On hardware, for CPP 0.2.0:
+
+- [ ] CPP starts; start screen shows `CPP 0.2.0 (revision 3)`
+- [ ] update over an installed CPC 0.1.x: one app entry, title Chaos Pixel Party, settings kept
+- [ ] other apps still start; WiFi settings still there; user files in `/int` still there
+- [ ] beacon reaches ACTIVE
+- [ ] painter reaches *ready*
+- [ ] BLE scanning shows the beacon (F2)
+- [ ] connect and disconnect (walk away, come back)
+- [ ] shared drawing visible on both badges
+- [ ] Bluetooth OFF, then ON
+- [ ] reconnection after a restart of the beacon
+- [ ] error diagnosis: wrong passphrase gives *not authorized*; other venue ID gives *beacon of another venue*
+- [ ] SD export and opening the file in *Current Drawing Status*
+- [ ] mixed group: one CPC 0.1.1 and one CPP 0.2.0 badge
+
+Use `docs/TEST_PLAN.md` as the step-by-step checklist. **Flashing a badge needs the owner's go-ahead.**
+
+## 5. Experimental
+
+Everything Bluetooth between badges, Bluetooth OFF/ON through ESP-Hosted, the credential scheme (home tests,
+`docs/SECURITY.md`), the SD export, the SD-card install path.

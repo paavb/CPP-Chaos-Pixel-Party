@@ -1,5 +1,8 @@
 # WHY2025 Hardware Compatibility Report
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 Evidence log for CPC. Status labels: **VERIFIED** (demonstrated from source or physical test), **PARTLY VERIFIED**,
 **UNVERIFIED**, **UNAVAILABLE**. "Source" means read in the code below; "tested" means a test ran. On hardware so
 far (by the owner, 2026-12-15): the read-only checksum test, and CPC 0.1.0 built, installed and started on two

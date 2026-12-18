@@ -1,5 +1,8 @@
 # App identity (decision record)
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 **Decision (2026-12-15, before release 0.1.0):** the permanent AppFS and SD-card name (slug) of Chaos Paint Canvas is
 
     io.github.chaospaintcanvas.cpc

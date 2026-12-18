@@ -1,5 +1,8 @@
 # CPC Product Specification
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Product concept
 
 Chaos Paint Canvas is a shared pixel-art canvas tied to physical zones in an event venue. A visitor uses a WHY2025 badge to draw only when their badge is near and authenticated by a beacon assigned to that zone.

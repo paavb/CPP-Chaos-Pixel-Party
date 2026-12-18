@@ -1,5 +1,8 @@
 # CPC BLE Protocol — Initial Requirements
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 This document specifies behaviour, not final UUIDs or byte layouts. Derive concrete identifiers and encoding after Phase 0 confirms supported APIs.
 
 ## Discovery advertisement
@@ -67,3 +70,22 @@ Final service/characteristic UUIDs, MTU and fragmentation must be based on teste
 ## Proximity limitations
 
 RSSI varies with body obstruction, orientation, venue materials, interference and device placement. It is not a precise distance measurement and cannot prevent relay attacks. Use calibrated heuristics, smoothing, hysteresis and dwell time. Do not treat RSSI as cryptographic proof.
+
+## Status in CPP 0.2.0
+
+The protocol as implemented is **CPC BLE protocol v1.0**, specified byte for byte in `docs/BLE_GATT.md`. CPP 0.2.0
+does not change it:
+
+| Element | Value in CPP 0.2.0 | Changed by the rename? |
+| --- | --- | --- |
+| Advertisement | manufacturer data, company ID 0xFFFF (testing), magic `'C' 'P'`, protocol 1.0, venue token, beacon ID, zone, flags | no |
+| Advertised device name | `CPC-<zone>` | no (possibly used by CPC Map / CPP Android) |
+| GATT service | `5c1d0001-0f0e-4c9a-a3e2-7c9d5a6b2e10` | no |
+| Characteristics | `5c1d0002` … `5c1d0007` (INFO, CHALLENGE, AUTH, SNAPSHOT, EVENT, NOTIFY) | no |
+| Authentication labels | `CPC-DEV-1`, `CPC-AUTH-1`, `CPC-BCN-1`, `CPC-SESS-1` | no |
+| Roles | beacon = peripheral and zone authority; painter = central, passive scanner | no |
+| Drawing event | 44 bytes, signed | no |
+
+Painters recognise beacons by the manufacturer data (magic and venue token) and the service UUID, not by the
+device name. Any future change to these values is a protocol version change (2.0), to be coordinated with the CPC
+Map and CPP Android projects; it is not part of the rename.

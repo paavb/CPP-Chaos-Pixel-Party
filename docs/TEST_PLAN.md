@@ -1,5 +1,8 @@
 # First test with two badges
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 Have a serial monitor ready for the side port (115200 baud, e.g. `idf.py -p /dev/ttyUSB0 monitor` or
 `python3 -m serial.tools.miniterm /dev/ttyUSB0 115200`): the log lines tagged `cpc`, `cpc-ble`, `cpc-beacon` and
 `cpc-painter` show where things stop. Write down what happens at each step; that is the evidence for
@@ -23,14 +26,14 @@ Serve the installer folder (`python3 -m http.server -d cpc-installer 8000`) and 
 
 ## 0b. Build and install
 
-- [ ] `make release` succeeds; it prints the image check (`ok … version 0.1.0`) and the manifest. Note the
+- [ ] `make release` succeeds; it prints the image check (`ok … version 0.2.0`) and the manifest. Note the
       SHA-256 and size of `cpc-installer/firmware/cpc-why2025.bin`.
-- [ ] Installer page shows "This installer is for CPC 0.1.0 (revision 1)" and the published build; *Use the
+- [ ] Installer page shows "This installer is for CPP 0.2.0 (revision 3)" and the published build; *Use the
       published build* reports "App checked (size, SHA-256, MD5, built-in hash, version)".
 - [ ] *Check badge* lists the installed apps and free space and writes nothing (badge 1 and 2).
-- [ ] *Install or update CPC* shows the confirmation: install of 0.1.0 revision 1, space needed, the apps that stay,
-      flash regions between 0x420000 and 0xC1FFFF. *Cancel* writes nothing; *Install CPC* completes with
-      "installed and checked"; the badge restarts into the launcher; *Chaos Paint Canvas* is under Apps.
+- [ ] *Install or update CPP* shows the confirmation: install (or update from CPC) of 0.2.0 revision 3, space needed, the apps that stay,
+      flash regions between 0x420000 and 0xC1FFFF. *Cancel* writes nothing; *Install CPP* completes with
+      "installed and checked"; the badge restarts into the launcher; *Chaos Pixel Party* is under Apps (once; no separate *Chaos Paint Canvas*).
 - [ ] Other apps still start; WiFi settings still there.
 - [ ] Once, on purpose: pull the cable during writing. The page says the connection was lost while writing and
       lists the steps; after replugging, the launcher still works and still shows the previous apps; running
@@ -38,7 +41,7 @@ Serve the installer folder (`python3 -m http.server -d cpc-installer 8000`) and 
 
 ## 1. Single badge (no radio needed)
 
-- [ ] Start screen appears (rainbow band, PAINTER / BEACON) and shows "CPC 0.1.0 (revision 1)". `S` opens Setup, values can be edited and survive a
+- [ ] Start screen appears (rainbow band, PAINTER / BEACON) and shows "CPP 0.2.0 (revision 3)". `S` opens Setup, values can be edited and survive a
       restart of the app.
 - [ ] Beacon role: canvas fills about 90% of the screen, palette strip at the bottom.
 - [ ] Arrows move the cursor, holding repeats, Shift moves by 4. Space paints, Backspace erases, Tab/`,`/`.` change
@@ -78,7 +81,7 @@ If this fails, stop here and send the serial log: it decides whether BLE through
 
 Report: which steps passed, serial logs of failures, the RSSI numbers.
 
-## 6. Bluetooth and beacon (0.1.1)
+## 6. Bluetooth and beacon (since CPC 0.1.1)
 
 Keep a serial log running on the badge under test when something fails:
 `idf.py -p /dev/ttyUSB0 monitor` in `cpc-badge-app` (same ESP-IDF environment as the build).
@@ -86,7 +89,7 @@ Keep a serial log running on the badge under test when something fails:
 - [ ] Beacon badge: choose Beacon. The Beacon Status screen shows STARTING with the running step and seconds, then
       **Service: ACTIVE**, **Advertising: ACTIVE**, a BLE address and the C6 firmware version on F2. Note how long
       each step took. If it ends in FAILED: note step and error, press R (retry) once, note the result.
-- [ ] If the screen freezes (no seconds counting) or turns blue: keep the serial log; restart CPC and note the
+- [ ] If the screen freezes (no seconds counting) or turns blue: keep the serial log; restart CPP and note the
       "previous run stopped in: …" line on the start screen.
 - [ ] Painter badge: header goes `Bluetooth starting` → `scanning: no beacon` → `beacon detected` → `connecting`
       → `authorizing` → `ready`. F2 shows Scanner Active, Beacon Detected with RSSI, Authorization Authorized.
@@ -95,8 +98,8 @@ Keep a serial log running on the badge under test when something fails:
       `not authorized by beacon` (not "no beacon").
 - [ ] Different venue ID on the painter: Beacon "Not detected (only beacons of another venue ID)".
 - [ ] Bluetooth OFF on the painter (F2, Enter): Stopping → Disabled; header `Bluetooth off`. ON again: back to
-      `ready` without restarting CPC. Same on the beacon: Service OFF, then ACTIVE again; the painter reconnects.
+      `ready` without restarting CPP. Same on the beacon: Service OFF, then ACTIVE again; the painter reconnects.
 - [ ] Draw on both badges while Bluetooth is on; drawing on the beacon also works while its Bluetooth is off.
 - [ ] Beacon menu: Export saved drawing to SD card (with a card inserted, after drawing and waiting 10 s). Open the
       file on a computer in the installer's *Current Drawing Status*: same picture as the badge.
-- [ ] Exit to the launcher and start CPC again: no "previous run stopped" warning after a normal exit.
+- [ ] Exit to the launcher and start CPP again: no "previous run stopped" warning after a normal exit.

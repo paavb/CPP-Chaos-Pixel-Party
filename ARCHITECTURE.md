@@ -1,5 +1,8 @@
 # CPC Architecture
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Logical components
 
 - `cpc-core`: canvas, RGB palette, zones, events, validation, persistence.
@@ -43,3 +46,18 @@ Do not use wall-clock time as the sole ordering mechanism.
 ## Map and art separation
 
 The venue map is an immutable source asset reference. The grid overlay is a separate transform/layer. The digital pixel artwork is another independent layer/model. The site composes them visually but does not merge them into the source map.
+
+## As implemented in CPP 0.2.0
+
+| Component | Folder | Notes |
+| --- | --- | --- |
+| Core: canvas, palette, events, authority, authentication, discovery | `cpc-core/` | plain C99, no hardware dependencies, desktop tests |
+| Badge app (Painter and Beacon in one binary) | `cpc-badge-app/` | ESP-IDF v6.0.2, `badge-bsp` (WHY2025), NimBLE host on the ESP32-P4, BLE controller on the ESP32-C6 through ESP-Hosted (SDIO, VHCI) |
+| BLE | `cpc-badge-app/main/ble_*.c`, `btstate.c` | radio start in its own task with checked steps; state machine tested on the desktop |
+| Storage | `cpc-badge-app/main/store.c` | settings in NVS namespace `cpc`; snapshots and log in `/int/cpc/`; export to `/sd/cpc/` |
+| UI | `view.c`, `gfx*.c`, `edit.c` | 720×720 RGB565; screens can be rendered on a PC (`make preview`) |
+| Web flasher | `cpc-installer/` | static site, Web Serial + esptool-js; writes only AppFS (0x420000–0xC1FFFF) |
+| Release tooling | `tools/`, `release.json` | one version source; image and manifest checks |
+
+Not implemented yet: `cpc-venue`, `cpc-web`, `cpc-relay`, a separate firmware flasher. CPC Map and CPP Android are
+separate projects.

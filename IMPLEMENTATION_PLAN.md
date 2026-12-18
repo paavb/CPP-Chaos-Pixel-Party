@@ -1,5 +1,8 @@
 # CPC Implementation Plan
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Guiding principle
 
 Prove compatibility and build a safe two-badge prototype first. Develop the badge app, public website and installer as separate deliverables with shared documented data formats.

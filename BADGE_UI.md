@@ -1,5 +1,8 @@
 # CPC Badge UI — Minimal Canvas-First Design
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Core principle
 
 The WHY2025 badge is a dedicated pixel-art drawing instrument. The canvas is the product; tools are secondary.

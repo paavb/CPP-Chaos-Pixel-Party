@@ -1,5 +1,8 @@
 # CPC Decisions and Open Questions
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Settled product decisions
 
 - Target is the WHY2025 badge hardware, not a standalone Tanmatsu device.
@@ -21,7 +24,7 @@
 - A full firmware flasher is optional and must be proven safe; app installer is the priority.
 - Sebastius may link to the CPC installer later, but CPC must be independent.
 
-## Technical questions Claude must investigate
+## Technical questions to investigate
 
 1. Does the exact current WHY2025 ESP-Hosted/C6 firmware expose BLE to P4 apps?
 2. Which BLE host/controller stack and APIs are available?

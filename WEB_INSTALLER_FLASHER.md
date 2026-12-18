@@ -1,5 +1,8 @@
 # CPC Web Installer and Optional Firmware Flasher
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Product goal
 
 Provide an independently hosted CPC website that lets a user install and update the CPC application on an unmodified WHY2025 badge as easily as possible.

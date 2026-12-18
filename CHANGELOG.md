@@ -1,5 +1,32 @@
 # Changelog
 
+## CPP 0.2.0 (revision 3) — Chaos Pixel Party, prepared 2026-12-18
+
+The app is renamed from **Chaos Paint Canvas (CPC)** to **Chaos Pixel Party (CPP)**. Functionally identical to
+CPC 0.1.1: the firmware changes only text on screen and in the log. **Not yet built with ESP-IDF and not yet run
+on hardware.**
+
+- Visible name Chaos Pixel Party / CPP: start screen, version line, Bluetooth and painter messages, boot log,
+  launcher metadata (name, author, description), web flasher pages, buttons and messages, rendered screenshots.
+- Kept for compatibility: app slug `io.github.chaospaintcanvas.cpc` (so installing CPP over CPC is an update),
+  Bluetooth UUIDs, beacon name `CPC-<zone>`, authentication labels, NVS namespace `cpc`, `/int/cpc`, `/sd/cpc`,
+  `.cpcz`/`CPCZ`, executable `cpc-why2025.bin`, folder names. See `docs/REBRANDING_AUDIT.md`.
+- Web flasher: AppFS title Chaos Pixel Party; the duplicate-install guard also recognises a copy with the old title
+  "Chaos Paint Canvas" under another slug; an installed copy is named by its own title.
+- Launcher metadata description rewritten to pass the Tanmatsu app-repository schema (no `:` or `,`).
+- Tests: CPC 0.1.x → CPP update path (update, not new app; other apps kept; new title), legacy-title guard,
+  upstream metadata rules, version pins moved to 0.2.0 / 3.
+- Documentation: new README, `INSTALLATION.md`, `UPDATE_GUIDE.md`, `USER_MANUAL.md`, `PROJECT_STATUS.md`,
+  `HARDWARE_TEST_REPORT.md`, `KNOWN_LIMITATIONS.md`, `docs/REBRANDING_AUDIT.md`, `docs/TANMATSU_UPSTREAM_PLAN.md`,
+  `docs/GITHUB_RELEASE_PLAN.md`. Statement on AI-assisted development and test status added.
+- Licence holder: "Chaos Pixel Party contributors (formerly Chaos Paint Canvas)". Licence unchanged (MIT).
+- Repository: local AI development notes no longer tracked by Git (kept in the folder); `.gitignore` extended.
+
+Version choice: minor bump (0.1.1 → 0.2.0) for a new product identity without protocol or data changes; revision
+3 so that the launcher sees it as newer than CPC 0.1.1 (revision 2).
+
+## History as Chaos Paint Canvas (CPC)
+
 ## 0.1.1 (revision 2) — in preparation, 2026-12-15
 
 Bluetooth and beacon diagnostics, after the first two-badge test with 0.1.0 (a blue screen on the beacon badge,

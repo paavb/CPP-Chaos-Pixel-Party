@@ -1,5 +1,8 @@
 # CPC Public Web Interface
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## Required page structure
 
 The page has three main sections in this order.

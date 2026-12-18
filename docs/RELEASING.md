@@ -1,5 +1,8 @@
 # Releasing CPC
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## One version source
 
 `release.json` in the project root:
@@ -43,3 +46,16 @@ downgrades (lower revision). 0.1.0 is revision 1; the next published build is re
 
 `package_release.py` writes into a temporary folder and moves the files in only when every check passed, the
 manifest last; without a Git repository the commit field is empty and no Git error is shown.
+
+## CPP releases on GitHub (from 0.2.0)
+
+| Item | Rule |
+| --- | --- |
+| Tags | CPP: `v<version>` (first: `v0.2.0`). Historical CPC: `cpc-v0.1.1` on the imported baseline (CPC 0.1.0 had no Git history in this repository). Tags are annotated and never moved or deleted. |
+| Release assets | `cpp-<version>-why2025.bin` (copy of `cpc-installer/firmware/cpc-why2025.bin`), `manifest.json`, `metadata.json`, `cpp-<version>-sdcard.zip` (from the flasher's *Download ZIP*), `SHA256SUMS` |
+| Checksums | `sha256sum` over every asset into `SHA256SUMS`; the binary's SHA-256 must equal `manifest.json` |
+| Release notes | the `CHANGELOG.md` entry, the test status from `HARDWARE_TEST_REPORT.md`, `KNOWN_LIMITATIONS.md`, links to `INSTALLATION.md` and `UPDATE_GUIDE.md` (incl. rollback) |
+| Pre-release | mark a release as *pre-release* on GitHub until the hardware checklist in `HARDWARE_TEST_REPORT.md` has passed |
+| Never | overwrite or re-upload assets of a published release; fix with a new revision |
+
+A rebuild of 0.2.0 after a fix is a new release (`0.2.1`, revision 4), not a replaced 0.2.0.

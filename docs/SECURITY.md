@@ -1,5 +1,8 @@
 # CPC security model (prototype) — for review
 
+> **Name:** this document was written when the project was called Chaos Paint Canvas (CPC). The product is now
+> **Chaos Pixel Party (CPP)**; technical identifiers named here may still say CPC (`docs/REBRANDING_AUDIT.md`).
+
 ## What is protected
 
 Only authenticated painters near a beacon can change that beacon's zone; replayed or forged writes are rejected;
