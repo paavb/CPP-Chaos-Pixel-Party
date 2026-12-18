@@ -244,29 +244,33 @@ size_t cpc_authority_save(const cpc_authority_t* a, uint8_t* o, size_t cap) {
     return n + 4;
 }
 
+// Every check below only reads `in`; *a is written only after the blob has passed all of them, so a damaged or
+// invalid blob never leaves a half-loaded authority behind. *a is filled in place: no local copy, because a
+// cpc_authority_t is about 20 KB and on the badge this runs on the 16 KB main-task stack (CPP 0.2.1 fix of the
+// beacon crash, docs/DEVELOPMENT_HISTORY.md). `a` must not overlap `in`.
 bool cpc_authority_load(cpc_authority_t* a, const uint8_t* in, size_t len) {
+    if (!a || !in) return false;
     if (len < SAVE_HDR + 4 || memcmp(in, "CPCZ", 4) != 0 || in[4] != 1) return false;
     if (cpc_crc32(in, len - 4) != cpc_get32(in + len - 4)) return false;
     uint16_t w = cpc_get16(in + 5), h = cpc_get16(in + 7), rc = cpc_get16(in + 23), rn = cpc_get16(in + 25);
     if (w == 0 || h == 0 || w > CPC_MAX_W || h > CPC_MAX_H || rc > CPC_RECENT_IDS || rn >= CPC_RECENT_IDS) return false;
     if (len != SAVE_HDR + (size_t)rc * 12 + (size_t)w * h * 3 + 4) return false;
-    cpc_authority_t t;
-    memset(&t, 0, sizeof(t));
-    t.canvas.w = w;
-    t.canvas.h = h;
-    memcpy(t.zone, in + 9, CPC_ZONE_LEN);
-    t.venue_token    = cpc_get32(in + 13);
-    t.config_version = cpc_get16(in + 17);
-    t.head_seq       = cpc_get32(in + 19);
-    t.recent_count   = rc;
-    t.recent_next    = rn;
-    size_t n         = SAVE_HDR;
+    // valid: from here on nothing can fail
+    memset(a, 0, sizeof(*a));
+    a->canvas.w = w;
+    a->canvas.h = h;
+    memcpy(a->zone, in + 9, CPC_ZONE_LEN);
+    a->venue_token    = cpc_get32(in + 13);
+    a->config_version = cpc_get16(in + 17);
+    a->head_seq       = cpc_get32(in + 19);
+    a->recent_count   = rc;
+    a->recent_next    = rn;
+    size_t n          = SAVE_HDR;
     for (int i = 0; i < rc; i++) {
-        t.recent[i].event_id = cpc_get64(in + n);
-        t.recent[i].seq      = cpc_get32(in + n + 8);
+        a->recent[i].event_id = cpc_get64(in + n);
+        a->recent[i].seq      = cpc_get32(in + n + 8);
         n += 12;
     }
-    memcpy(t.canvas.px, in + n, (size_t)w * h * 3);
-    *a = t;
+    memcpy(a->canvas.px, in + n, (size_t)w * h * 3);
     return true;
 }

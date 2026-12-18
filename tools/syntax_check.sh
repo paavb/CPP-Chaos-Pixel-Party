@@ -3,6 +3,7 @@
 # (-fsyntax-only -Wall -Wextra) against the real headers of ESP-IDF v6.0.2, its NimBLE submodule,
 # ESP-Hosted 2.12.3, badge-bsp (WHY2025) and tanmatsu-wifi. Catches wrong API names, signatures and fields;
 # it does not link, and tools/syntax/sdkconfig.h is a hand-written subset of the real configuration.
+# Also enforces the stack-frame limit of 2048 bytes per function (CPP 0.2.1, see cpc-core/Makefile).
 # The headers are fetched once into third_party/ (sparse: about 100 MB).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -73,7 +74,7 @@ while IFS= read -r -d '' d; do INC+=(-idirafter "$d"); done < <(
   find "$IDF" -maxdepth 3 -type d -name include -not -path "*/bt/*" -not -path "*/esp_libc/*" -print0 | sort -z)
 rc=0
 for f in "$ROOT"/cpc-badge-app/main/*.c "$ROOT"/cpc-core/src/*.c; do
-  out=$(gcc -std=gnu17 ${OPT:--O2} -c -o /dev/null -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers \
+  out=$(gcc -std=gnu17 ${OPT:--O2} -c -o /dev/null -Wall -Wextra -Werror -Werror=frame-larger-than=2048 -Wno-unused-parameter -Wno-missing-field-initializers \
         -D__riscv -D__riscv_xlen=32 -DESP_PLATFORM -DIDF_VER=\"v6.0.2\" \
         -include sdkconfig.h "${INC[@]}" "$f" 2>&1) || true
   if [ -n "$out" ]; then echo "FAIL $(basename "$f")"; echo "$out" | grep -v "^ \|In file included\|^\s*from" | head -20; rc=1
