@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     strcpy(app.set.passphrase, "cpc-home-test");
     strcpy(app.set.zone, "D2");
     app.device_id = 0x5A17C0DE;
-    strcpy(app.version, "0.2.0 (revision 3)");
+    strcpy(app.version, "0.2.1 (revision 4)");
     app.now_ms = 754000;
     app.custom    = 0xFF8800;
 
@@ -59,6 +59,21 @@ int main(int argc, char** argv) {
     view_draw(&app);
     snprintf(path, sizeof(path), "%s/role.ppm", dir);
     save(path);
+    // the Bluetooth switch before the role is chosen (0.2.1)
+    app.bt = (bt_info_t){.power = BT_STARTING, .step = BTS_CTRL_ENABLE, .step_since_ms = app.now_ms - 1000};
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/role_bt_starting.ppm", dir);
+    save(path);
+    app.bt = (bt_info_t){.power = BT_ON, .step = BTS_READY, .synced = true};
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/role_bt_on.ppm", dir);
+    save(path);
+    app.bt = (bt_info_t){.power = BT_FAILED, .step = BTS_LINK, .err = 263};
+    snprintf(app.bt.error, sizeof(app.bt.error), "ESP-Hosted link failed (263): no ESP-Hosted link to the C6");
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/role_bt_failed.ppm", dir);
+    save(path);
+    app.bt = (bt_info_t){0};
 
     app.screen    = SCREEN_SETUP;
     app.setup_sel = 1;

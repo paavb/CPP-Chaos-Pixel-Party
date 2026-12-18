@@ -29,7 +29,12 @@ const char* view_menu_label(const app_t* a, int item, char* buf, int len) {
         case MENU_PREFER_THIS: snprintf(buf, len, "Make this beacon preferred"); break;
         case MENU_RESYNC: snprintf(buf, len, "Resync canvas from beacon"); break;
         case MENU_CLEAR_CUSTOM: snprintf(buf, len, "Forget recent custom colours"); break;
-        case MENU_BLUETOOTH: snprintf(buf, len, "Bluetooth: %s  (F2)", bt_subsystem_text(&a->bt, NULL)); break;
+        case MENU_BLUETOOTH: {
+            char t[48];
+            snprintf(buf, len, "%s  (Enter: %s)", bt_switch_text(&a->bt, t, sizeof(t), NULL),
+                     bt_switch_action(&a->bt) == BT_SWITCH_OFF ? "off" : bt_switch_action(&a->bt) == BT_SWITCH_ON ? "on" : "wait");
+            break;
+        }
         case MENU_STATUS:
             snprintf(buf, len, a->role == ROLE_BEACON ? "Beacon status  (F3)" : "Connection status  (F2)");
             break;
@@ -141,7 +146,7 @@ static void draw_header(const app_t* a) {
         gfx_text(GFX_W - 8 - gfx_text_width(a->message, 1) > x ? GFX_W - 8 - gfx_text_width(a->message, 1) : x, 6,
                  a->message, C_WARN, -1, 1);
     } else {
-        gfx_text(GFX_W - 8 - gfx_text_width("F1 menu  F2 BT", 1), 6, "F1 menu  F2 BT", C_DIM, -1, 1);
+        gfx_text(GFX_W - 8 - gfx_text_width("B Bluetooth  F1 menu", 1), 6, "B Bluetooth  F1 menu", C_DIM, -1, 1);
     }
 }
 
@@ -229,8 +234,27 @@ static void draw_role(const app_t* a) {
     gfx_text(60, 520, s, C_DIM, -1, 1);
     snprintf(s, sizeof(s), "This badge: %08lX     CPP %s", (unsigned long)a->device_id, a->version);
     gfx_text(60, 548, s, C_DIM, -1, 1);
-    gfx_text(60, 610, "1 / 2 or Up/Down + Enter: start   S: setup   B: Bluetooth   Esc: launcher", C_TEXT, -1, 1);
-    if (a->bt.previous[0]) gfx_text(60, 580, a->bt.previous, C_WARN, -1, 1);
+    // the Bluetooth switch, before the role is chosen (0.2.1): state as confirmed by the BLE task
+    {
+        char    t[64];
+        bt_ui_t tone;
+        bt_switch_text(&a->bt, t, sizeof(t), &tone);
+        if (a->bt.power == BT_FAILED) snprintf(t, sizeof(t), "Bluetooth: ERROR");          // details below
+        else if (a->bt.power == BT_STARTING) snprintf(t, sizeof(t), "Bluetooth: STARTING..."); // step below
+        gfx_fill(60, 470, 600, 36, C_PANEL);
+        gfx_rect(60, 470, 600, 36, 2, tone_colour(tone));
+        gfx_text(76, 476, t, tone_colour(tone), -1, 2);
+        const char* h = bt_switch_hint(&a->bt);
+        gfx_text(660 - 16 - gfx_text_width(h, 1), 482, h, C_DIM, -1, 1);
+        if (a->bt.power == BT_FAILED) gfx_text(60, 580, a->bt.error, C_BAD, -1, 1);
+        else if (a->bt.power == BT_STARTING) {
+            snprintf(t, sizeof(t), "step: %s", bt_step_name(a->bt.step));
+            gfx_text(60, 580, t, C_WARN, -1, 1);
+        }
+    }
+    gfx_text(60, 610, "1 / 2 or Up/Down + Enter: start   B: Bluetooth on/off   F2: details   S: setup", C_TEXT, -1, 1);
+    gfx_text(60, 630, "Esc: launcher", C_DIM, -1, 1);
+    if (a->bt.previous[0] && a->bt.power != BT_FAILED && a->bt.power != BT_STARTING) gfx_text(60, 580, a->bt.previous, C_WARN, -1, 1);
     if (a->message[0] && (int32_t)(a->message_until_ms - a->now_ms) > 0) gfx_text(60, 650, a->message, C_WARN, -1, 1);
 }
 
@@ -347,13 +371,15 @@ static void draw_bluetooth(const app_t* a) {
         y = row(y, "Beacon service", beacon_service_name(st), service_colour(st));
         y = row(y, "", "Details: F3 Beacon status", C_DIM);
     } else {
-        y = row(y, "", "Bluetooth starts when you choose Painter or Beacon.", C_DIM);
+        y = row(y, "", a->bt.power == BT_ON ? "On and idle: no role chosen yet. Painter searches for beacons, Beacon advertises."
+                                            : "Choose Painter or Beacon to use Bluetooth; B switches it on now.", C_DIM);
     }
     if (a->bt.previous[0]) y = row(y + 10, "Last run", a->bt.previous, C_WARN);
-    const char* keys = a->bt.power == BT_ON ? "Enter: switch OFF   Esc: back"
-                     : a->bt.power == BT_FAILED ? "Enter or R: retry   Esc: back"
-                     : a->bt.power == BT_OFF ? "Enter: switch ON   Esc: back"
-                                             : "please wait...   Esc: back";
+    char keys[64];
+    bt_switch_t act = bt_switch_action(&a->bt);
+    snprintf(keys, sizeof(keys), "%s   Esc: back",
+             act == BT_SWITCH_BUSY ? "please wait..." : act == BT_SWITCH_OFF ? "B / Enter: switch OFF"
+             : a->bt.power == BT_FAILED ? "B / Enter: try again" : "B / Enter: switch ON");
     gfx_text(60, 650, keys, C_TEXT, -1, 1);
     if (a->message[0] && (int32_t)(a->message_until_ms - a->now_ms) > 0) gfx_text(60, 680, a->message, C_WARN, -1, 1);
 }
@@ -374,6 +400,10 @@ static void draw_beacon_status(const app_t* a) {
     bt_ui_t     tone;
     const char* sub = bt_subsystem_text(&a->bt, &tone);  // sets tone
     y = row(y, "Bluetooth", sub, tone_colour(tone));
+    bt_ui_t        ptone;
+    beacon_phase_t ph = beacon_phase(&a->bt, &a->bobs, a->now_ms);
+    const char*    plabel = beacon_phase_label(ph, &ptone);  // sets ptone
+    y = row(y, "Beacon", plabel, tone_colour(ptone));
     char adv[72];
     beacon_adv_text(&a->bt, &a->bobs, a->now_ms, adv, sizeof(adv));
     y = row(y, "Advertising", adv, a->bobs.adv_active ? C_OK : C_WARN);
@@ -421,7 +451,8 @@ static void draw_beacon_status(const app_t* a) {
         snprintf(ago, sizeof(ago), "not yet");
     }
     y = row(y, "Last status check", ago, C_TEXT);
-    const char* keys = st == BEACON_SVC_FAILED ? "R: retry   C: canvas   F2: Bluetooth" : "C: canvas   F2: Bluetooth   F1 (canvas): menu";
+    const char* keys = st == BEACON_SVC_FAILED ? "B / R: try again   C: canvas   F2: Bluetooth details"
+                                               : "B: Bluetooth on/off   C: canvas   F2: details   F1 (canvas): menu";
     gfx_text(60, 680, keys, C_TEXT, -1, 1);
     if (a->message[0] && (int32_t)(a->message_until_ms - a->now_ms) > 0) gfx_text(60, 700, a->message, C_WARN, -1, 1);
 }

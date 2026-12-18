@@ -395,7 +395,8 @@ static int gap_event(struct ble_gap_event* ev, void* arg) {
     return 0;
 }
 
-static int register_services(void) {
+// Called by the BLE task at every Bluetooth start, whatever the role (ble_common.c p_services).
+int beacon_register_services(void) {
     int rc = ble_gatts_count_cfg(services);
     if (rc == 0) rc = ble_gatts_add_svcs(services);
     if (rc) ESP_LOGE(TAG, "GATT registration failed: %d", rc);
@@ -461,9 +462,16 @@ void beacon_start(void) {
     app_lock();
     app.bobs.max_conns = MAX_CONNS;
     app_unlock();
-    const ble_role_t r = {.services = register_services, .on_sync = on_sync, .on_stop = on_stop};
-    ble_setup(&r);
-    ble_request(true);  // runs in the BLE task; the status screen follows every step
+    char name[16];
+    snprintf(name, sizeof(name), "CPC-%s", app.set.zone);  // zone may have changed in Setup since Bluetooth started
+    ble_svc_gap_device_name_set(name);
+    const ble_role_t r = {.on_sync = on_sync, .on_stop = on_stop};
+    ble_set_role(&r);  // Bluetooth already on (switched on before the role): advertising starts now
+    app_lock();
+    bt_power_t p = app.bt.power;
+    bool pending = app.bt.pending;
+    app_unlock();
+    if (!pending && (p == BT_OFF || p == BT_FAILED)) ble_request(true);  // a beacon needs Bluetooth: switch it on
 }
 
 void beacon_local_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {

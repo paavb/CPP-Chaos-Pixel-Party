@@ -110,12 +110,26 @@ bool bt_bringup(bt_info_t* bt, const bt_ops_t* o) {
     o->unlock();
     if (up && !bt_teardown(bt, o)) return false;  // leftovers of a failed start first
 
-    if ((rc = step(bt, o, BT_STARTING, BTS_RADIO, o->radio_on)) != 0) return fail(bt, o, BTS_RADIO, rc, NULL);
-    if ((rc = step(bt, o, BT_STARTING, BTS_HOSTED, o->hosted_init)) != 0)
-        return fail(bt, o, BTS_HOSTED, rc, "radio (ESP32-C6) not responding");
-    if ((rc = step(bt, o, BT_STARTING, BTS_LINK, o->hosted_link)) != 0)
-        return fail(bt, o, BTS_LINK, rc, "no ESP-Hosted link to the C6");
-    if (o->fw_version) {
+    // Transport: once per app run, each step only until it succeeded. OFF never undoes it (ESP-Hosted also
+    // carries WiFi), so switching on again does not initialise ESP-Hosted twice.
+    o->lock();
+    uint32_t tr = bt->transport;
+    o->unlock();
+    if (!(tr & BT_TR_RADIO)) {
+        if ((rc = step(bt, o, BT_STARTING, BTS_RADIO, o->radio_on)) != 0) return fail(bt, o, BTS_RADIO, rc, NULL);
+        o->lock(); bt->transport |= BT_TR_RADIO; o->unlock();
+    }
+    if (!(tr & BT_TR_HOSTED)) {
+        if ((rc = step(bt, o, BT_STARTING, BTS_HOSTED, o->hosted_init)) != 0)
+            return fail(bt, o, BTS_HOSTED, rc, "radio (ESP32-C6) not responding");
+        o->lock(); bt->transport |= BT_TR_HOSTED; o->unlock();
+    }
+    if (!(tr & BT_TR_LINK)) {
+        if ((rc = step(bt, o, BT_STARTING, BTS_LINK, o->hosted_link)) != 0)
+            return fail(bt, o, BTS_LINK, rc, "no ESP-Hosted link to the C6");
+        o->lock(); bt->transport |= BT_TR_LINK; o->unlock();
+    }
+    if (o->fw_version && !bt->c6_fw[0]) {
         char v[24] = {0};
         o->fw_version(v, sizeof(v));
         o->lock();
@@ -222,17 +236,17 @@ const char* painter_diag_label(painter_diag_t d, bt_ui_t* tone) {
     bt_ui_t     t = BT_UI_BAD;
     const char* s = "?";
     switch (d) {
-        case PD_BT_UNAVAILABLE: s = "Bluetooth unavailable"; break;
-        case PD_BT_DISABLED: s = "Bluetooth off"; t = BT_UI_OFF; break;
+        case PD_BT_UNAVAILABLE: s = "Bluetooth not available"; break;
+        case PD_BT_DISABLED: s = "Bluetooth off (B: on)"; t = BT_UI_OFF; break;
         case PD_BT_INITIALIZING: s = "Bluetooth starting"; t = BT_UI_BUSY; break;
-        case PD_SCANNER_UNAVAILABLE: s = "scanner unavailable"; break;
-        case PD_NOT_AUTHORIZED: s = "not authorized by beacon"; break;
-        case PD_NO_BEACON: s = "scanning: no beacon"; t = BT_UI_BUSY; break;
-        case PD_OTHER_VENUE: s = "beacon of another venue"; t = BT_UI_BUSY; break;
-        case PD_BEACON_DETECTED: s = "beacon detected"; t = BT_UI_BUSY; break;
-        case PD_CONNECTING: s = "connecting"; t = BT_UI_BUSY; break;
-        case PD_AUTHORIZING: s = "authorizing"; t = BT_UI_BUSY; break;
-        case PD_READY: s = "ready"; t = BT_UI_OK; break;
+        case PD_SCANNER_UNAVAILABLE: s = "cannot search for beacons"; break;
+        case PD_NOT_AUTHORIZED: s = "refused by beacon"; break;
+        case PD_NO_BEACON: s = "searching: no beacon found"; t = BT_UI_BUSY; break;
+        case PD_OTHER_VENUE: s = "only beacons of another venue"; t = BT_UI_BUSY; break;
+        case PD_BEACON_DETECTED: s = "beacon found"; t = BT_UI_BUSY; break;
+        case PD_CONNECTING: s = "beacon selected: connecting"; t = BT_UI_BUSY; break;
+        case PD_AUTHORIZING: s = "connected: authorizing"; t = BT_UI_BUSY; break;
+        case PD_READY: s = "connected: draw!"; t = BT_UI_OK; break;
     }
     if (tone) *tone = t;
     return s;
@@ -240,19 +254,77 @@ const char* painter_diag_label(painter_diag_t d, bt_ui_t* tone) {
 
 const char* painter_diag_hint(painter_diag_t d) {
     switch (d) {
-        case PD_BT_UNAVAILABLE: return "Bluetooth could not start: see Bluetooth (F2) for the step and error";
-        case PD_BT_DISABLED: return "Bluetooth is off: switch it on in Bluetooth (F2)";
+        case PD_BT_UNAVAILABLE: return "Bluetooth could not start: press B to try again, F2 shows the step and error";
+        case PD_BT_DISABLED: return "Bluetooth is off: press B to switch it on";
         case PD_BT_INITIALIZING: return "starting Bluetooth...";
         case PD_SCANNER_UNAVAILABLE: return "scanning could not be started: see Bluetooth (F2)";
-        case PD_NOT_AUTHORIZED: return "the beacon refused this badge: same venue ID and passphrase on both?";
+        case PD_NOT_AUTHORIZED: return "the beacon refused this badge: same venue ID and passphrase on both? (Setup)";
         case PD_NO_BEACON: return "no CPP beacon heard: is a beacon running (ACTIVE) nearby?";
         case PD_OTHER_VENUE: return "only beacons with another venue ID heard: check Setup on both badges";
-        case PD_BEACON_DETECTED: return "beacon heard, not connected yet";
+        case PD_BEACON_DETECTED: return "beacon found, not selected yet";
         case PD_CONNECTING: return "connecting to the beacon...";
         case PD_AUTHORIZING: return "authorizing with the beacon...";
         case PD_READY: return "";
     }
     return "";
+}
+
+// ---------------------------------------------------------------- the Bluetooth switch (0.2.1)
+bt_switch_t bt_switch_action(const bt_info_t* bt) {
+    if (bt->pending || bt->power == BT_STARTING || bt->power == BT_STOPPING) return BT_SWITCH_BUSY;
+    return bt->power == BT_ON ? BT_SWITCH_OFF : BT_SWITCH_ON;  // OFF and FAILED: (try) on
+}
+
+const char* bt_switch_text(const bt_info_t* bt, char* buf, int len, bt_ui_t* tone) {
+    bt_ui_t t;
+    switch (bt->power) {
+        case BT_ON: snprintf(buf, len, "Bluetooth: ON"); t = BT_UI_OK; break;
+        case BT_STARTING: snprintf(buf, len, "Bluetooth: STARTING (%s)", bt_step_name(bt->step)); t = BT_UI_BUSY; break;
+        case BT_STOPPING: snprintf(buf, len, "Bluetooth: STOPPING"); t = BT_UI_BUSY; break;
+        case BT_FAILED: snprintf(buf, len, "Bluetooth: ERROR (%s)", bt_step_name(bt->step)); t = BT_UI_BAD; break;
+        default:
+            if (bt->pending) { snprintf(buf, len, "Bluetooth: STARTING"); t = BT_UI_BUSY; }
+            else { snprintf(buf, len, "Bluetooth: OFF"); t = BT_UI_OFF; }
+            break;
+    }
+    if (bt->pending && bt->power == BT_ON) { snprintf(buf, len, "Bluetooth: STOPPING"); t = BT_UI_BUSY; }
+    if (tone) *tone = t;
+    return buf;
+}
+
+const char* bt_switch_hint(const bt_info_t* bt) {
+    switch (bt_switch_action(bt)) {
+        case BT_SWITCH_BUSY: return "please wait";
+        case BT_SWITCH_OFF: return "B: switch off";
+        default: return bt->power == BT_FAILED ? "B: try again" : "B: switch on";
+    }
+}
+
+beacon_phase_t beacon_phase(const bt_info_t* bt, const beacon_obs_t* o, uint32_t now) {
+    if (bt->power == BT_FAILED) return BP_ERROR;
+    if (bt->power == BT_OFF || bt->power == BT_STOPPING) return bt->pending && bt->power == BT_OFF ? BP_BT_STARTING : BP_BT_OFF;
+    if (bt->power != BT_ON || !bt->synced) return BP_BT_STARTING;
+    if (!o->services_ok) return BP_ERROR;
+    if (!check_fresh(o, now)) return BP_ADV_STARTING;  // no confirmation from NimBLE yet
+    if (o->adv_active) return BP_ADV_ACTIVE;
+    if (o->max_conns > 0 && o->open_conns >= o->max_conns) return BP_ADV_FULL;
+    if (o->adv_rc != 0) return BP_ERROR;
+    return BP_ADV_STARTING;
+}
+
+const char* beacon_phase_label(beacon_phase_t p, bt_ui_t* tone) {
+    bt_ui_t     t;
+    const char* s;
+    switch (p) {
+        case BP_BT_OFF: s = "Bluetooth off: painters cannot find this beacon"; t = BT_UI_OFF; break;
+        case BP_BT_STARTING: s = "Bluetooth starting"; t = BT_UI_BUSY; break;
+        case BP_ADV_STARTING: s = "Bluetooth on, advertising starting"; t = BT_UI_BUSY; break;
+        case BP_ADV_ACTIVE: s = "Advertising: painters can connect"; t = BT_UI_OK; break;
+        case BP_ADV_FULL: s = "Advertising paused: all painter places taken"; t = BT_UI_OK; break;
+        default: s = "Beacon error"; t = BT_UI_BAD; break;
+    }
+    if (tone) *tone = t;
+    return s;
 }
 
 void bt_format_uptime(uint32_t ms, char* buf, int len) {

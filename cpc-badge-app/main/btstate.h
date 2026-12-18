@@ -7,7 +7,10 @@
 //    advertising reported active by NimBLE), never because a key was pressed;
 //  - every failure names the step and the error code;
 //  - switching off tears down exactly what was brought up, in reverse order, and only then reports OFF;
-//  - "not authorized" (the beacon refused our credentials) is a different state from "no beacon heard".
+//  - "not authorized" (the beacon refused our credentials) is a different state from "no beacon heard";
+//  - (0.2.1) the transport (C6 power, ESP-Hosted, SDIO link) is brought up once per app run, step by step, and
+//    never taken down by OFF: switching Bluetooth on again does not initialise ESP-Hosted (and WiFi) twice;
+//  - (0.2.1) one switch rule for every screen (bt_switch_*), and no new request while one is pending or running.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -39,6 +42,13 @@ typedef enum {
     BTS_COUNT
 } bt_step_t;
 
+// Transport steps done in this app run (never undone by OFF; ESP-Hosted also carries WiFi).
+enum {
+    BT_TR_RADIO  = 1 << 0,
+    BT_TR_HOSTED = 1 << 1,
+    BT_TR_LINK   = 1 << 2,
+};
+
 // What has been brought up (and therefore must be taken down).
 enum {
     BT_UP_CTRL_INIT   = 1 << 0,
@@ -55,6 +65,8 @@ typedef struct {
     int        err;            // error code of the failed step (esp_err_t / NimBLE rc)
     char       error[96];      // what failed, for the screen
     uint32_t   up;             // BT_UP_* flags
+    uint32_t   transport;      // BT_TR_* flags (0.2.1)
+    bool       pending;        // a switch request is queued or running (0.2.1): the switch is busy
     bool       synced;
     uint8_t    addr[6];        // own BLE address (valid when have_addr), little-endian as NimBLE gives it
     bool       have_addr;
@@ -152,6 +164,26 @@ typedef struct {
 painter_diag_t painter_diagnose(const bt_info_t* bt, const painter_obs_t* o, uint32_t now_ms);
 const char*    painter_diag_label(painter_diag_t d, bt_ui_t* tone);  // short, for the header
 const char*    painter_diag_hint(painter_diag_t d);                   // one line: what to do
+
+// ---------------------------------------------------------------- the Bluetooth switch (0.2.1)
+// One rule for every place the user can switch Bluetooth (start screen, painter, beacon, menu, Bluetooth screen).
+typedef enum { BT_SWITCH_ON = 0, BT_SWITCH_OFF, BT_SWITCH_BUSY } bt_switch_t;
+bt_switch_t bt_switch_action(const bt_info_t* bt);  // what pressing B does right now
+// "Bluetooth: ON", "Bluetooth: OFF", "Bluetooth: STARTING (step)", "Bluetooth: STOPPING", "Bluetooth: ERROR (step)"
+const char* bt_switch_text(const bt_info_t* bt, char* buf, int len, bt_ui_t* tone);
+const char* bt_switch_hint(const bt_info_t* bt);    // "B: switch off", "B: switch on", "B: try again", "please wait"
+
+// Beacon: Bluetooth and advertising are separate facts; a running controller does not mean painters can connect.
+typedef enum {
+    BP_BT_OFF = 0,     // Bluetooth off
+    BP_BT_STARTING,    // Bluetooth starting
+    BP_ADV_STARTING,   // Bluetooth on, advertising not confirmed yet
+    BP_ADV_ACTIVE,     // NimBLE reports advertising: painters can find and connect
+    BP_ADV_FULL,       // advertising paused by design: all painter places taken
+    BP_ERROR,          // Bluetooth failed, GATT registration failed or advertising refused
+} beacon_phase_t;
+beacon_phase_t beacon_phase(const bt_info_t* bt, const beacon_obs_t* o, uint32_t now_ms);
+const char*    beacon_phase_label(beacon_phase_t p, bt_ui_t* tone);
 
 // "uptime 12:34" style time for "last status check" (the badge has no real-time clock in CPC)
 void bt_format_uptime(uint32_t ms, char* buf, int len);

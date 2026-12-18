@@ -114,6 +114,27 @@ static bool get_key(ukey_t* k, uint32_t timeout_ms) {
 
 static bool is_nav(const ukey_t* k, int n) { return k->nav && k->key == n; }
 
+static bool is_b(const ukey_t* k) { return !k->nav && (k->ch == 'b' || k->ch == 'B'); }
+
+// The Bluetooth switch (0.2.1): the same rule on the start screen, in Painter, in Beacon, in the menu and on the
+// Bluetooth screen. It only sends a request; ON / OFF appear when the BLE task has confirmed them (btstate.c).
+// Called with the app lock held (recursive).
+static void bt_switch(void) {
+    switch (bt_switch_action(&app.bt)) {
+        case BT_SWITCH_BUSY:
+            app_message("Bluetooth is busy (%s): please wait", app.bt.power == BT_STOPPING ? "stopping" : "starting");
+            break;
+        case BT_SWITCH_OFF:
+            app_message("switching Bluetooth off...");
+            ble_request(false);
+            break;
+        case BT_SWITCH_ON:
+            app_message(app.bt.power == BT_FAILED ? "trying Bluetooth again..." : "switching Bluetooth on...");
+            ble_request(true);
+            break;
+    }
+}
+
 // Back to the launcher. The Bluetooth trace says the run ended normally (see store_bt_trace).
 static void exit_to_launcher(void) {
     store_bt_trace("EXIT");
@@ -237,7 +258,7 @@ static void menu_action(int item) {
             app.set.recent_count = 0;
             settings_save(&app.set);
             break;
-        case MENU_BLUETOOTH: open_screen(SCREEN_BLUETOOTH); break;
+        case MENU_BLUETOOTH: bt_switch(); break;  // F2: details
         case MENU_STATUS:
             if (app.role == ROLE_BEACON) open_screen(SCREEN_BEACON);
             else open_screen(SCREEN_BLUETOOTH);  // the painter's status is on the Bluetooth screen
@@ -335,6 +356,8 @@ static void canvas_key(const ukey_t* k) {
         app_message(pen_down ? "pen down: moving paints" : "pen up");
     } else if (!k->nav && (k->ch == 'e' || k->ch == 'E')) {
         app.erase_mode = !app.erase_mode;
+    } else if (is_b(k)) {
+        bt_switch();
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F2)) {
         open_screen(SCREEN_BLUETOOTH);
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F3) && app.role == ROLE_BEACON) {
@@ -347,22 +370,13 @@ static void canvas_key(const ukey_t* k) {
 
 // Bluetooth screen: ON / OFF switches the real subsystem (asynchronously); the screen shows what it reports.
 static void bluetooth_key(const ukey_t* k) {
-    bool toggle = is_nav(k, BSP_INPUT_NAVIGATION_KEY_RETURN) || (!k->nav && k->ch == ' ');
+    bool toggle = is_nav(k, BSP_INPUT_NAVIGATION_KEY_RETURN) || (!k->nav && k->ch == ' ') || is_b(k);
     bool retry  = !k->nav && (k->ch == 'r' || k->ch == 'R');
-    if (toggle || retry) {
-        if (app.role == ROLE_NONE) {
-            app_message("Bluetooth starts with Painter or Beacon");
-            return;
-        }
-        bt_power_t p = app.bt.power;
-        if (p == BT_STARTING || p == BT_STOPPING) {
-            app_message("busy: %s", bt_step_name(app.bt.step));
-        } else if (retry) {
-            if (p == BT_FAILED || p == BT_OFF) ble_request(true);
-            else app_message("Bluetooth is on: nothing to retry");
-        } else {
-            ble_request(p != BT_ON);  // FAILED or OFF -> on, ON -> off
-        }
+    if (toggle) {
+        bt_switch();  // also before a role is chosen (0.2.1)
+    } else if (retry) {
+        if (bt_switch_action(&app.bt) == BT_SWITCH_ON) bt_switch();
+        else app_message("nothing to retry: Bluetooth is %s", bt_power_name(app.bt.power));
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F3) && app.role == ROLE_BEACON) {
         open_screen(SCREEN_BEACON);
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_ESC) || is_nav(k, BSP_INPUT_NAVIGATION_KEY_F2)) {
@@ -372,8 +386,10 @@ static void bluetooth_key(const ukey_t* k) {
 
 // Beacon status screen: C / Enter / Esc canvas, R retry after a failure, F2 Bluetooth.
 static void beacon_key(const ukey_t* k) {
-    if (!k->nav && (k->ch == 'r' || k->ch == 'R')) {
-        if (app.bt.power == BT_FAILED || app.bt.power == BT_OFF) ble_request(true);
+    if (is_b(k)) {
+        bt_switch();
+    } else if (!k->nav && (k->ch == 'r' || k->ch == 'R')) {
+        if (bt_switch_action(&app.bt) == BT_SWITCH_ON) bt_switch();
         else app_message("nothing to retry: Bluetooth is %s", bt_power_name(app.bt.power));
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F2)) {
         open_screen(SCREEN_BLUETOOTH);
@@ -392,7 +408,9 @@ static void role_key(const ukey_t* k) {
     else if (!k->nav && (k->ch == 's' || k->ch == 'S')) {
         app.screen    = SCREEN_SETUP;
         app.setup_sel = 0;
-    } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F2) || (!k->nav && (k->ch == 'b' || k->ch == 'B'))) {
+    } else if (is_b(k)) {
+        bt_switch();  // the switch itself, not a screen (0.2.1)
+    } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F2)) {
         open_screen(SCREEN_BLUETOOTH);
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_ESC)) exit_to_launcher();
 }
@@ -449,6 +467,7 @@ void app_main(void) {
         ESP_LOGW(TAG, "%s", app.bt.previous);
     }
     store_bt_trace("EXIT");  // nothing running yet
+    ble_init();              // BLE task ready: Bluetooth can be switched before a role is chosen (0.2.1)
     ESP_LOGI(TAG, "Chaos Pixel Party %s, badge %08lx", app.version, (unsigned long)app.device_id);
 
     uint32_t last_tick = 0;

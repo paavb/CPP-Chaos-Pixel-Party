@@ -64,7 +64,10 @@ static void on_sync(void) {
         app_unlock();
     }
     synced = true;
-    if (role.on_sync) role.on_sync();  // e.g. the beacon starts advertising at once (ble_host_synced is true)
+    app_lock();
+    void (*cb)(void) = role.on_sync;  // NULL until a role is chosen: Bluetooth on, idle
+    app_unlock();
+    if (cb) cb();  // e.g. the beacon starts advertising at once (ble_host_synced is true)
 }
 
 static void on_reset(int reason) {
@@ -103,7 +106,9 @@ static int p_host_init(void) {
     return 0;
 }
 
-static int p_services(void) { return role.services ? role.services() : 0; }
+// The beacon's GATT service, whatever the role (0.2.1): NimBLE only accepts services before the host starts, and
+// Bluetooth may be switched on before the role is chosen. A painter never advertises, so nobody can reach it there.
+static int p_services(void) { return beacon_register_services(); }
 
 static int p_host_start(void) {
     synced = false;
@@ -113,7 +118,10 @@ static int p_host_start(void) {
 }
 
 static int p_host_stop(void) {
-    if (role.on_stop) role.on_stop();  // the role forgets its links before the host ends them
+    app_lock();
+    void (*stop_cb)(void) = role.on_stop;
+    app_unlock();
+    if (stop_cb) stop_cb();  // the role forgets its links before the host ends them
     synced = false;
     int rc = nimble_port_stop();
     if (rc != 0) return rc;
@@ -147,6 +155,8 @@ static const bt_ops_t ops = {
 };
 
 // ---------------------------------------------------------------- worker: one request at a time
+// Requests are serialised here; the UI only sends one while app.bt.pending is false (bt_switch_action), so a
+// start and a stop can never overlap, and a second press while busy is answered with "please wait".
 static void bt_task(void* arg) {
     for (;;) {
         bool on;
@@ -159,21 +169,52 @@ static void bt_task(void* arg) {
                 app_lock();
                 ESP_LOGE(TAG, "%s", app.bt.error);
                 app_unlock();
-                app_message("Bluetooth: %s failed", bt_step_name(app.bt.step));
+                app_message("Bluetooth: %s failed (B: try again)", bt_step_name(app.bt.step));
+            } else {
+                app_message("Bluetooth is on");
             }
         } else if (!on && p != BT_OFF) {
-            if (!bt_teardown(&app.bt, &ops)) app_message("Bluetooth could not be switched off cleanly");
+            if (bt_teardown(&app.bt, &ops)) app_message("Bluetooth is off");
+            else app_message("Bluetooth could not be switched off cleanly (B: try again)");
         }
+        app_lock();
+        app.bt.pending = uxQueueMessagesWaiting(requests) > 0;
+        app_unlock();
     }
 }
 
-void ble_setup(const ble_role_t* r) {
-    role        = *r;
+void ble_init(void) {
+    if (requests) return;  // once
     host_exited = xSemaphoreCreateBinary();
     requests    = xQueueCreate(4, sizeof(bool));
-    xTaskCreatePinnedToCore(bt_task, "cpc-bt", 6144, NULL, 4, NULL, 1);
+    if (!host_exited || !requests || xTaskCreatePinnedToCore(bt_task, "cpc-bt", 6144, NULL, 4, NULL, 1) != pdPASS) {
+        ESP_LOGE(TAG, "BLE task could not be created");
+        app_lock();
+        app.bt.power = BT_FAILED;
+        snprintf(app.bt.error, sizeof(app.bt.error), "out of memory: BLE task not created");
+        app_unlock();
+    }
+}
+
+void ble_set_role(const ble_role_t* r) {
+    app_lock();
+    role        = *r;
+    bool in_sync = synced;
+    app_unlock();
+    // Bluetooth was switched on before the role was chosen: the host is already in sync, so the sync callback
+    // will not come again. Start the role now (painter: may scan; beacon: advertise). Both are idempotent.
+    if (in_sync && r->on_sync) r->on_sync();
 }
 
 void ble_request(bool on) {
-    if (requests) xQueueSend(requests, &on, 0);
+    if (!requests) return;
+    app_lock();
+    app.bt.pending = true;
+    app_unlock();
+    if (xQueueSend(requests, &on, 0) != pdTRUE) {
+        app_lock();
+        app.bt.pending = false;
+        app_unlock();
+        app_message("Bluetooth is busy, try again");
+    }
 }

@@ -34,18 +34,25 @@
 
 // Radio bring-up shared by both roles (ESP-Hosted on the C6, NimBLE host on the P4). It runs in its own task
 // (btstate.c sequence): app.bt always says which step is running, failed, or that Bluetooth is ON / OFF.
+//
+// 0.2.1: the BLE task exists from the start of the app (ble_init), so Bluetooth can be switched before a role is
+// chosen. The beacon's GATT service is registered at every start, whatever the role (NimBLE only accepts services
+// before the host starts); it is only reachable while the beacon advertises. The role is attached later
+// (ble_set_role): if the host is already in sync, the role's on_sync runs at once. See docs/BLUETOOTH_ARCHITECTURE.md.
 typedef struct {
-    int (*services)(void);  // register GATT services (after host init, before the host starts); NULL: none
-    void (*on_sync)(void);  // host and controller in sync (NimBLE host task)
+    void (*on_sync)(void);  // host and controller in sync (NimBLE host task, or the caller of ble_set_role)
     void (*on_stop)(void);  // Bluetooth is being switched off: forget links, stop using NimBLE
 } ble_role_t;
-void    ble_setup(const ble_role_t* role);  // once, when the role starts
-void    ble_request(bool on);                // asynchronous: switch on (also: retry after a failure) / off
+void    ble_init(void);                      // once, at app start: BLE task and request queue (no radio yet)
+void    ble_set_role(const ble_role_t* role); // once, when the role starts
+void    ble_request(bool on);                // asynchronous: switch on (also: retry after a failure) / off;
+                                             // marks app.bt.pending until the BLE task has handled it
 bool    ble_ready(void);                     // ON and synced: NimBLE may be used
 bool    ble_host_synced(void);               // host synced (already true inside the sync callback, before ON)
 uint8_t ble_own_addr_type(void);
 
 // Beacon role
+int  beacon_register_services(void);  // GATT service + device name; the BLE task calls it at every start
 void beacon_start(void);
 void beacon_local_paint(int x, int y, cpc_rgb_t rgb, uint8_t op);  // the beacon's own badge draws too
 void beacon_tick(uint32_t now_ms);                                  // persistence, status checks (UI task)

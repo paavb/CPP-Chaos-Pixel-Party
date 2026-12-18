@@ -573,10 +573,14 @@ void painter_start(void) {
     memset(venue_secret, 0, sizeof(venue_secret));
     cpc_selector_init(&sel, app.venue_token);
     cpc_canvas_init(&app.view, ZONE_W, ZONE_H, CPC_BACKGROUND);
-    const ble_role_t r = {.services = NULL, .on_sync = on_sync, .on_stop = on_stop};
-    ble_setup(&r);
+    const ble_role_t r = {.on_sync = on_sync, .on_stop = on_stop};
     xTaskCreatePinnedToCore(painter_task, "cpc-painter", 6144, NULL, 5, NULL, 1);
-    ble_request(true);  // runs in the BLE task; the screen follows every step
+    ble_set_role(&r);  // Bluetooth already on (switched on before the role): scanning starts now
+    app_lock();
+    bt_power_t p = app.bt.power;
+    bool pending = app.bt.pending;
+    app_unlock();
+    if (!pending && (p == BT_OFF || p == BT_FAILED)) ble_request(true);  // a painter needs Bluetooth: switch it on
 }
 
 void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {

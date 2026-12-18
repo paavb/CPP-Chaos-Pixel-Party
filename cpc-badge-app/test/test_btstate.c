@@ -90,10 +90,11 @@ static void test_bringup_ok(void) {
     CHECK(strcmp(calls, "host_stop host_deinit ctrl_disable ctrl_deinit ") == 0);
     CHECK(bt.power == BT_OFF && bt.up == 0 && !bt.synced);
     CHECK(strcmp(bt_subsystem_text(&bt, &tone), "Disabled") == 0 && tone == BT_UI_OFF);
-    // and on again
+    // and on again: the transport (C6 power, ESP-Hosted, link; also WiFi) stays up and is not initialised twice
+    CHECK(bt.transport == (BT_TR_RADIO | BT_TR_HOSTED | BT_TR_LINK));
     calls[0] = 0;
     CHECK(bt_bringup(&bt, &ops) && bt.power == BT_ON);
-    CHECK(strcmp(calls, "radio hosted link ctrl_init ctrl_enable host_init services host_start ") == 0);
+    CHECK(strcmp(calls, "ctrl_init ctrl_enable host_init services host_start ") == 0);
     CHECK(bt.starts == 2);
 }
 
@@ -132,10 +133,16 @@ static void test_every_step_fails(void) {
         fail_at  = -1;
         calls[0] = 0;
         CHECK(bt_bringup(&bt, &ops) && bt.power == BT_ON);
-        const char* expect_prefix = want & BT_UP_HOST_INIT ? "host_deinit ctrl_disable ctrl_deinit radio"
-                                  : want & BT_UP_CTRL_ENABLE ? "ctrl_disable ctrl_deinit radio"
-                                  : want & BT_UP_CTRL_INIT ? "ctrl_deinit radio" : "radio";
+        // the transport resumes at the step that failed (done steps are not repeated); otherwise it is complete
+        const char* resume = steps[i] == BTS_RADIO ? "radio" : steps[i] == BTS_HOSTED ? "hosted"
+                           : steps[i] == BTS_LINK ? "link" : "ctrl_init";
+        char expect_prefix[96];
+        snprintf(expect_prefix, sizeof(expect_prefix), "%s%s",
+                 want & BT_UP_HOST_INIT ? "host_deinit ctrl_disable ctrl_deinit "
+                 : want & BT_UP_CTRL_ENABLE ? "ctrl_disable ctrl_deinit "
+                 : want & BT_UP_CTRL_INIT ? "ctrl_deinit " : "", resume);
         CHECK(strncmp(calls, expect_prefix, strlen(expect_prefix)) == 0);
+        CHECK(!(steps[i] > BTS_HOSTED) || strstr(calls, "hosted") == NULL);  // ESP-Hosted never initialised twice
     }
 }
 
@@ -226,7 +233,7 @@ static void test_painter_diagnosis(void) {
     CHECK(painter_diagnose(&bt, &o, now) == PD_SCANNER_UNAVAILABLE);
     o.scan_active = true;
     CHECK(painter_diagnose(&bt, &o, now) == PD_NO_BEACON);
-    CHECK(strcmp(painter_diag_label(PD_NO_BEACON, &tone), "scanning: no beacon") == 0);
+    CHECK(strcmp(painter_diag_label(PD_NO_BEACON, &tone), "searching: no beacon found") == 0);
     o.other_venue_ms = now - 1000;
     CHECK(painter_diagnose(&bt, &o, now) == PD_OTHER_VENUE);
     CHECK(painter_diagnose(&bt, &o, now + PAINTER_OTHER_VENUE_MS + 1) == PD_NO_BEACON);  // loss
@@ -250,10 +257,126 @@ static void test_painter_diagnosis(void) {
     o.connected  = true;
     o.authorized = true;
     CHECK(painter_diagnose(&bt, &o, now) == PD_READY);  // authorized wins over an old refusal
-    CHECK(strcmp(painter_diag_label(PD_READY, &tone), "ready") == 0 && tone == BT_UI_OK);
+    CHECK(strcmp(painter_diag_label(PD_READY, &tone), "connected: draw!") == 0 && tone == BT_UI_OK);
+    // (0.2.1) the user is told what happens, in plain words, for each stage the brief names
+    CHECK(strstr(painter_diag_label(PD_BEACON_DETECTED, NULL), "found"));
+    CHECK(strstr(painter_diag_label(PD_CONNECTING, NULL), "selected") && strstr(painter_diag_label(PD_CONNECTING, NULL), "connecting"));
+    CHECK(strstr(painter_diag_label(PD_AUTHORIZING, NULL), "authoriz"));
+    CHECK(strstr(painter_diag_label(PD_NOT_AUTHORIZED, NULL), "refused"));
+    CHECK(strstr(painter_diag_label(PD_BT_UNAVAILABLE, NULL), "not available"));
+    CHECK(strstr(painter_diag_hint(PD_BT_DISABLED), "press B"));
     // labels distinct
     for (int a = PD_BT_UNAVAILABLE; a <= PD_READY; a++)
         for (int b = a + 1; b <= PD_READY; b++) CHECK(strcmp(painter_diag_label(a, NULL), painter_diag_label(b, NULL)) != 0);
+}
+
+// ---------------------------------------------------------------- 0.2.1: the switch, from every context
+// Pressing B maps to one action; the screen only says ON / OFF after the bring-up / teardown confirmed it.
+static void test_switch(void) {
+    reset();
+    bt_info_t bt = {0};
+    char      b[64];
+    bt_ui_t   tone;
+    // before the role is chosen: OFF -> B -> ON (the BLE task runs the same sequence for every context)
+    CHECK(bt_switch_action(&bt) == BT_SWITCH_ON);
+    CHECK(strcmp(bt_switch_text(&bt, b, sizeof(b), &tone), "Bluetooth: OFF") == 0 && tone == BT_UI_OFF);
+    CHECK(strcmp(bt_switch_hint(&bt), "B: switch on") == 0);
+    bt.pending = true;  // request queued, task not started yet: busy, and not yet "ON"
+    CHECK(bt_switch_action(&bt) == BT_SWITCH_BUSY);
+    CHECK(strcmp(bt_switch_text(&bt, b, sizeof(b), &tone), "Bluetooth: STARTING") == 0 && tone == BT_UI_BUSY);
+    CHECK(strcmp(bt_switch_hint(&bt), "please wait") == 0);
+    bt.pending = false;
+    CHECK(bt_bringup(&bt, &ops) && bt.power == BT_ON);
+    CHECK(bt_switch_action(&bt) == BT_SWITCH_OFF);
+    CHECK(strcmp(bt_switch_text(&bt, b, sizeof(b), &tone), "Bluetooth: ON") == 0 && tone == BT_UI_OK);
+    CHECK(strcmp(bt_switch_hint(&bt), "B: switch off") == 0);
+    bt.pending = true;  // OFF queued: not "OFF" until the teardown confirmed it
+    CHECK(strcmp(bt_switch_text(&bt, b, sizeof(b), &tone), "Bluetooth: STOPPING") == 0 && bt_switch_action(&bt) == BT_SWITCH_BUSY);
+    bt.pending = false;
+    CHECK(bt_teardown(&bt, &ops) && bt.power == BT_OFF);
+    CHECK(strcmp(bt_switch_text(&bt, b, sizeof(b), &tone), "Bluetooth: OFF") == 0);
+    // while a step runs: busy, the step is named
+    bt.power = BT_STARTING;
+    bt.step  = BTS_CTRL_ENABLE;
+    CHECK(bt_switch_action(&bt) == BT_SWITCH_BUSY);
+    CHECK(strstr(bt_switch_text(&bt, b, sizeof(b), &tone), "STARTING (") && tone == BT_UI_BUSY);
+    bt.power = BT_STOPPING;
+    CHECK(bt_switch_action(&bt) == BT_SWITCH_BUSY);
+    // a failed start: ERROR with the step; B tries again; recovery works
+    reset();
+    bt_info_t f = {0};
+    fail_at     = BTS_CTRL_ENABLE;
+    CHECK(!bt_bringup(&f, &ops));
+    CHECK(strstr(bt_switch_text(&f, b, sizeof(b), &tone), "ERROR (") && tone == BT_UI_BAD);
+    CHECK(bt_switch_action(&f) == BT_SWITCH_ON && strcmp(bt_switch_hint(&f), "B: try again") == 0);
+    fail_at = -1;
+    CHECK(bt_bringup(&f, &ops) && f.power == BT_ON);
+}
+
+// Repeated ON/OFF: always the same steps, nothing left up, ESP-Hosted (WiFi) initialised exactly once.
+static void test_repeated_switching(void) {
+    reset();
+    bt_info_t bt = {0};
+    int hosted = 0, cycles = 25;
+    for (int i = 0; i < cycles; i++) {
+        calls[0] = 0;
+        CHECK(bt_bringup(&bt, &ops) && bt.power == BT_ON && bt.synced);
+        if (strstr(calls, "hosted")) hosted++;
+        CHECK(strstr(calls, "radio") == NULL || i == 0);
+        calls[0] = 0;
+        CHECK(bt_teardown(&bt, &ops) && bt.power == BT_OFF && bt.up == 0 && !bt.synced);
+        // OFF stops the host and the controller only: no transport call at all
+        CHECK(strcmp(calls, "host_stop host_deinit ctrl_disable ctrl_deinit ") == 0);
+        CHECK(bt.transport == (BT_TR_RADIO | BT_TR_HOSTED | BT_TR_LINK));
+    }
+    CHECK(hosted == 1);
+    CHECK((int)bt.starts == cycles && lock_depth == 0);
+    // a failing step in the middle of the cycles recovers cleanly
+    fail_at = BTS_HOST_START;
+    CHECK(!bt_bringup(&bt, &ops) && bt.power == BT_FAILED);
+    fail_at = -1;
+    CHECK(bt_bringup(&bt, &ops) && bt.power == BT_ON);
+    CHECK(bt_teardown(&bt, &ops) && bt.up == 0);
+}
+
+// The beacon: Bluetooth and advertising are separate facts.
+static void test_beacon_phase(void) {
+    bt_info_t    bt  = {0};
+    beacon_obs_t o   = {.max_conns = 4};
+    uint32_t     now = 70000;
+    bt_ui_t      tone;
+    CHECK(beacon_phase(&bt, &o, now) == BP_BT_OFF);
+    bt.pending = true;
+    CHECK(beacon_phase(&bt, &o, now) == BP_BT_STARTING);
+    bt.pending = false;
+    bt.power   = BT_STARTING;
+    CHECK(beacon_phase(&bt, &o, now) == BP_BT_STARTING);
+    bt.power  = BT_ON;
+    bt.synced = true;
+    o.services_ok = true;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ADV_STARTING);  // controller on is not advertising
+    o.adv_checked_ms = now - 100;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ADV_STARTING);
+    o.adv_active = true;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ADV_ACTIVE);
+    CHECK(strstr(beacon_phase_label(BP_ADV_ACTIVE, &tone), "Advertising") && tone == BT_UI_OK);
+    CHECK(beacon_phase(&bt, &o, now + BEACON_CHECK_STALE_MS + 500) == BP_ADV_STARTING);  // stale proves nothing
+    o.adv_active = false;
+    o.open_conns = 4;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ADV_FULL);
+    o.open_conns = 0;
+    o.adv_rc     = 5;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ERROR);
+    o.adv_rc      = 0;
+    o.services_ok = false;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ERROR);
+    bt.power = BT_FAILED;
+    CHECK(beacon_phase(&bt, &o, now) == BP_ERROR);
+    bt.power = BT_STOPPING;
+    CHECK(beacon_phase(&bt, &o, now) == BP_BT_OFF);
+    for (int a = BP_BT_OFF; a <= BP_ERROR; a++)
+        for (int c = a + 1; c <= BP_ERROR; c++) CHECK(strcmp(beacon_phase_label(a, NULL), beacon_phase_label(c, NULL)) != 0);
+    CHECK(strstr(beacon_phase_label(BP_BT_STARTING, NULL), "starting") && strstr(beacon_phase_label(BP_ADV_STARTING, NULL), "advertising starting"));
 }
 
 static void test_uptime(void) {
@@ -272,6 +395,9 @@ int main(void) {
     test_teardown_fails();
     test_beacon_service();
     test_painter_diagnosis();
+    test_switch();
+    test_repeated_switching();
+    test_beacon_phase();
     test_uptime();
     printf("%d bluetooth state checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
