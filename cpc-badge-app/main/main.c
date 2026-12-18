@@ -449,7 +449,7 @@ void app_main(void) {
         ESP_LOGW(TAG, "%s", app.bt.previous);
     }
     store_bt_trace("EXIT");  // nothing running yet
-    ESP_LOGI(TAG, "Chaos Paint Canvas %s, badge %08lx", app.version, (unsigned long)app.device_id);
+    ESP_LOGI(TAG, "Chaos Pixel Party %s, badge %08lx", app.version, (unsigned long)app.device_id);
 
     uint32_t last_tick = 0;
     for (;;) {

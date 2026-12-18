@@ -389,7 +389,7 @@ static bool open_session(void) {
     if (ble_gattc_disc_all_chrs(conn_handle, svc_start, svc_end, on_chr, NULL) != 0 || wait_op(4000) != 0)
         return false;
     if (!h_info || !h_chal || !h_auth || !h_snap || !h_event || !h_notify) {
-        app_message("beacon is missing CPC characteristics");
+        app_message("beacon is missing CPP characteristics");
         return false;
     }
     uint32_t head;

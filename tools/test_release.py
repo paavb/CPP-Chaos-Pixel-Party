@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for release.json handling and release packaging. Run: python3 tools/test_release.py"""
-import hashlib, json, os, shutil, struct, subprocess, sys, tempfile, unittest
+import hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -8,7 +8,7 @@ import esp_image  # noqa: E402
 import release  # noqa: E402
 
 ROOT = release.ROOT
-CURRENT = release.load()  # the release being prepared (0.1.1 revision 2 at the time of writing)
+CURRENT = release.load()  # the release being prepared (CPP 0.2.0 revision 3 at the time of writing)
 
 
 def make_image(size=300_000, seed=1, version=None):
@@ -136,6 +136,27 @@ class Packaging(unittest.TestCase):
         self.assertEqual(res.stderr, "")
 
 
+class UpstreamMetadata(unittest.TestCase):
+    """Rules of the Tanmatsu app repository (Nicolai-Electronics/app-repository .validator/schema.json, 2e6fff1),
+    copied here so the check runs offline. See docs/TANMATSU_UPSTREAM_PLAN.md."""
+    TEXT = re.compile(r"^[A-Za-z0-9_\- .!@#$%^&*()/\\]+$")
+    REQUIRED = ("name", "description", "categories", "version", "icon", "author", "license_type", "application")
+    ALLOWED = REQUIRED + ("repository_url", "license_file")
+    APP_KEYS = ("targets", "type", "revision", "bsp_version", "executable", "interpreter", "assets", "external_only",
+                "external_preferred", "internal_only", "internal_preferred")
+
+    def test_metadata_follows_upstream_schema(self):
+        for rel in ("cpc-badge-app/metadata/metadata.json", "cpc-installer/firmware/metadata.json"):
+            m = json.load(open(os.path.join(ROOT, rel)))
+            self.assertTrue(set(self.REQUIRED) <= set(m) <= set(self.ALLOWED), rel)
+            self.assertTrue(3 <= len(m["name"]) <= 128 and self.TEXT.match(m["name"]), rel + " name")
+            self.assertTrue(len(m["description"]) <= 256 and self.TEXT.match(m["description"]), rel + " description")
+            self.assertEqual(m["name"], "Chaos Pixel Party")
+            for a in m["application"]:
+                self.assertTrue(set(a) <= set(self.APP_KEYS) and "targets" in a and "type" in a, rel)
+                self.assertIsInstance(a["revision"], int)
+
+
 class ReleaseFile(unittest.TestCase):
     def load_text(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -147,7 +168,7 @@ class ReleaseFile(unittest.TestCase):
 
     def test_current(self):
         # pinned on purpose: changing the release is a deliberate edit of release.json AND of this line
-        self.assertEqual(release.load(), {"version": "0.1.1", "revision": 2})
+        self.assertEqual(release.load(), {"version": "0.2.0", "revision": 3})
 
     def test_invalid(self):
         for text in ('{"version": "0.1", "revision": 1}', '{"version": "0.1.0", "revision": 0}',

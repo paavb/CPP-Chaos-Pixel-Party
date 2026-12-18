@@ -70,7 +70,7 @@ async function run() {
   loader.cpcLoaderId = "loader-" + Math.random().toString(36).slice(2, 8);  // diagnostics: one loader per run
   const guard = guardReadOnly(loader);
   try {
-    log(`CPC ${RELEASE.version} (revision ${RELEASE.revision}) read-only flashMd5sum test. Nothing is written or erased.`);
+    log(`CPP ${RELEASE.version} (revision ${RELEASE.revision}) read-only flashMd5sum test. Nothing is written or erased.`);
     await loader.main("default_reset");
     guard.lock();
     let revision = null;

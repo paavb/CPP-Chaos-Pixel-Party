@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chaos Paint Canvas · installer for the WHY2025 badge</title>
+<title>Chaos Pixel Party · web flasher for the WHY2025 badge</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 <main>
   <header>
     <p class="kicker">WHY2025 badge · app installer</p>
-    <h1>Chaos Paint Canvas</h1>
+    <h1>Chaos Pixel Party</h1>
     <p class="lede">Collaborative pixel art over Bluetooth. One app for every badge: when it starts, you choose
       <b>Painter</b> or <b>Beacon</b>. This page installs and updates the app. It does not touch the badge's
       system firmware.</p>
@@ -48,7 +48,7 @@
     <h2><span class="n">1</span> Get the app</h2>
     <div id="release" class="muted">Looking for a published build…</div>
     <button id="use-release" class="primary" hidden>Use the published build</button>
-    <p class="muted small">This installer is for CPC <span id="this-release"></span>.</p>
+    <p class="muted small">This installer is for CPP <span id="this-release"></span>.</p>
     <details class="own">
       <summary>Or use an app you built yourself</summary>
       <p>Choose <code>cpc-badge-app/build/why2025/application.bin</code> (see the README for building). It must be
@@ -74,19 +74,19 @@
   <section class="card">
     <h2><span class="n">3</span> Install</h2>
     <div class="actions">
-      <button id="do-install" class="primary" disabled>Install or update CPC</button>
+      <button id="do-install" class="primary" disabled>Install or update CPP</button>
       <button id="do-check" disabled>Check badge</button>
-      <button id="do-remove" disabled>Remove CPC</button>
+      <button id="do-remove" disabled>Remove CPP</button>
     </div>
-    <p class="muted small">Writes only into the badge's app storage (AppFS, 0x420000–0xC1FFFF): the CPC app into
+    <p class="muted small">Writes only into the badge's app storage (AppFS, 0x420000–0xC1FFFF): the CPP app into
       free pages, then the app list. Before anything is written you see exactly what will happen and confirm it.
       Other apps, WiFi networks, saved files, the launcher and the radio firmware stay as they are. The badge
       restarts into the launcher afterwards. Two badges? Do one, plug in the other, choose its port, install
       again.</p>
     <section id="confirm" class="confirm" hidden>
-      <h3 id="confirm-title">Install CPC on this badge?</h3>
+      <h3 id="confirm-title">Install CPP on this badge?</h3>
       <dl id="confirm-list"></dl>
-      <button id="confirm-go" class="primary">Install CPC</button>
+      <button id="confirm-go" class="primary">Install CPP</button>
       <button id="confirm-cancel">Cancel</button>
     </section>
     <div class="progress"><span id="bar"></span></div>
@@ -105,17 +105,17 @@
     <p>Download a ZIP and unpack it in the top folder of the badge's SD card. It makes
       <code>apps/<span id="slug"></span>/</code>; put the card back and the launcher lists the app and copies it
       into app storage when you start it.</p>
-    <p class="muted small">Updating this way: if CPC is already in the badge's app storage, the launcher keeps
-      starting that copy. Remove it first (in the launcher, or <i>Remove CPC</i> above), or update over USB.</p>
+    <p class="muted small">Updating this way: if CPP (or the older CPC) is already in the badge's app storage, the launcher keeps
+      starting that copy. Remove it first (in the launcher, or <i>Remove CPP</i> above), or update over USB.</p>
     <button id="do-zip" disabled>Download ZIP for the SD card</button>
   </section>
 
   <section class="card">
     <h2>Using it at home with two badges</h2>
     <ol>
-      <li>Install CPC on both badges.</li>
-      <li>Badge A: open CPC, press <kbd>2</kbd> for <b>Beacon</b>. It shows the zone (D2) and waits for painters.</li>
-      <li>Badge B: open CPC, press <kbd>1</kbd> for <b>Painter</b>. Within a few seconds it finds the beacon,
+      <li>Install CPP on both badges.</li>
+      <li>Badge A: open CPP, press <kbd>2</kbd> for <b>Beacon</b>. It shows the zone (D2) and waits for painters.</li>
+      <li>Badge B: open CPP, press <kbd>1</kbd> for <b>Painter</b>. Within a few seconds it finds the beacon,
         connects and shows <i>connected · ready</i>.</li>
       <li>Draw on either badge: arrow keys move, <kbd>Space</kbd> paints, <kbd>Backspace</kbd> erases,
         <kbd>Tab</kbd> or <kbd>,</kbd> <kbd>.</kbd> pick a colour, <kbd>#</kbd> types a colour, <kbd>P</kbd>
@@ -158,21 +158,21 @@
         again. Some cables only charge.</dd>
       <dt>The app starts but says "no radio" or "BLE controller did not start"</dt>
       <dd>The ESP32-C6 radio firmware is missing or older than the launcher expects. The launcher's
-        <i>First install</i> on the WHY2025 Tanmatsu web flasher writes it. CPC itself never writes the radio.</dd>
+        <i>First install</i> on the WHY2025 Tanmatsu web flasher writes it. CPP itself never writes the radio.</dd>
       <dt>Painter shows "not authorized"</dt>
       <dd>The two badges use different venue IDs or passphrases (Setup on the start screen).</dd>
       <dt>The connection was lost while writing</dt>
       <dd>Reconnect the badge, choose the port again and run <i>Install</i> again: that is safe. Nothing outside app
         storage is ever written, the new app only goes into free pages, and the app list is written last, so until
-        the very end the badge keeps its previous state: the old CPC (if there was one) and all other apps. To
-        leave CPC completely, use <i>Remove CPC</i>. Saved artwork in <code>/int/cpc</code> stays until you delete
+        the very end the badge keeps its previous state: the previous CPP/CPC (if there was one) and all other apps. To
+        leave CPP completely, use <i>Remove CPP</i>. Saved artwork in <code>/int/cpc</code> stays until you delete
         it in the launcher's file browser.</dd>
       <dt>"The badge's app list could not be read correctly or is damaged"</dt>
       <dd>Nothing was written. Restart the badge into the launcher (it checks its app storage at start), then try
         again. If it stays, try another cable or USB port.</dd>
       <dt>"Not enough free room in app storage"</dt>
-      <dd>An update keeps the installed CPC untouched until the new one is complete, so it needs room of its own.
-        Remove an app you do not need in the launcher, or remove CPC first.</dd>
+      <dd>An update keeps the installed copy untouched until the new one is complete, so it needs room of its own.
+        Remove an app you do not need in the launcher, or remove CPP first.</dd>
     </dl>
   </section>
 
@@ -185,7 +185,7 @@
   </section>
 
   <footer class="muted small">
-    Chaos Paint Canvas, MIT licence. Uses esptool-js (Apache-2.0, Espressif) and the AppFS, ZIP and MD5 helpers of
+    Chaos Pixel Party (formerly Chaos Paint Canvas, CPC), MIT licence. Uses esptool-js (Apache-2.0, Espressif) and the AppFS, ZIP and MD5 helpers of
     <a href="https://github.com/sebastius/why2025-tanmatsu" rel="noopener">sebastius/why2025-tanmatsu</a> (MIT).
   </footer>
 </main>

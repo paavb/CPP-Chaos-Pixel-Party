@@ -116,7 +116,7 @@ export function addApp(meta, { slug, title, version, data }) {
     const err = new Error(`Not enough free room in app storage for ${title}: ${Math.round(need * SECTOR / 1024)} KB ` +
       `needed, ${Math.round(freeBytes(meta) / 1024)} KB free.` + (old
         ? " The installed copy stays untouched during an update, so the new one needs room of its own. Remove an " +
-          "app you do not need in the launcher, or remove CPC first (then the update is a new install)."
+          "app you do not need in the launcher, or remove CPP first (then the update is a new install)."
         : " Remove an app you do not need in the launcher first."));
     err.code = "NO_ROOM";
     throw err;

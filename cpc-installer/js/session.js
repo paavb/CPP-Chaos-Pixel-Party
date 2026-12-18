@@ -46,7 +46,7 @@ export function describeInstall(state, plan, image) {
     freeBytes: plan.freeBefore,
     kept: state.apps.filter((a) => a.slug !== CPC_APP.slug).map((a) => a.title || a.slug),
     regions: [
-      ...dataWrites.map((w) => ({ from: hex(w.address), to: hex(w.address + w.data.length - 1), what: "CPC app data (free pages)" })),
+      ...dataWrites.map((w) => ({ from: hex(w.address), to: hex(w.address + w.data.length - 1), what: "CPP app data (free pages)" })),
       { from: hex(metaWrite.address), to: hex(metaWrite.address + metaWrite.data.length - 1), what: "app list (the copy not in use)" },
     ],
     appfs: `${hex(state.appfs.offset)}–${hex(state.appfs.offset + state.appfs.size - 1)}`,
@@ -81,7 +81,7 @@ async function verifyWritten(loader, appfs, writes, expectSlugRevision) {
   if (expectSlugRevision) {
     const c = apps.find((a) => a.slug === expectSlugRevision.slug);
     if (!c || c.version !== expectSlugRevision.revision)
-      throw new PlanError("Verification failed: the app list on the badge does not show the new CPC.", "VERIFY_FAILED");
+      throw new PlanError("Verification failed: the app list on the badge does not show the new CPP.", "VERIFY_FAILED");
   }
   return apps;
 }
@@ -122,6 +122,6 @@ export async function remove(loader, ui) {
   ui.stage("verify");
   const apps = await verifyWritten(loader, state.appfs, plan.writes, null);
   if (apps.some((a) => a.slug === CPC_APP.slug))
-    throw new PlanError("Verification failed: CPC is still in the app list.", "VERIFY_FAILED");
+    throw new PlanError("Verification failed: CPP is still in the app list.", "VERIFY_FAILED");
   return { cancelled: false, summary, apps };
 }

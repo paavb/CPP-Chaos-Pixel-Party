@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     strcpy(app.set.passphrase, "cpc-home-test");
     strcpy(app.set.zone, "D2");
     app.device_id = 0x5A17C0DE;
-    strcpy(app.version, "0.1.1 (revision 2)");
+    strcpy(app.version, "0.2.0 (revision 3)");
     app.now_ms = 754000;
     app.custom    = 0xFF8800;
 

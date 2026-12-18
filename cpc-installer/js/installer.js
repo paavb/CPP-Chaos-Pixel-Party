@@ -1,4 +1,4 @@
-// CPC installer page: puts the Chaos Paint Canvas app into the app storage (AppFS) of a WHY2025 badge that runs
+// CPP web flasher page: puts the Chaos Pixel Party app (formerly Chaos Paint Canvas, CPC) into the app storage (AppFS) of a WHY2025 badge that runs
 // the Tanmatsu launcher, over the badge's side USB-C port (CH340 serial) with esptool-js and Web Serial.
 // The work itself is in session.js (verified reads, plan, confirmation, writes, read-back) and plan.js (the
 // safety rules). It writes only inside the AppFS partition; never the bootloader, partition table, launcher, NVS,
@@ -110,8 +110,8 @@ export function confirmPanel(s) {
     const dl = $("confirm-list");
     dl.textContent = "";
     const row = (k, v) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); };
-    $("confirm-title").textContent = s.action === "remove" ? "Remove CPC from this badge?" :
-      s.action === "update" ? "Update CPC on this badge?" : "Install CPC on this badge?";
+    $("confirm-title").textContent = s.action === "remove" ? "Remove CPP from this badge?" :
+      s.action === "update" ? "Update CPP on this badge?" : "Install CPP on this badge?";
     if (s.action !== "install") row("Installed now", `version ${s.currentVersion}, revision ${s.currentRevision}`);
     if (s.action !== "remove") {
       row("Will be installed", `version ${s.newVersion}, revision ${s.newRevision}`);
@@ -121,7 +121,7 @@ export function confirmPanel(s) {
     row("Apps that stay", s.kept.length ? s.kept.join(", ") : "none installed");
     row("Written to flash", s.regions.map((r) => `${r.from}–${r.to}  ${r.what}`).join("\n"));
     row("Never written", "bootloader, partition table, launcher, NVS (WiFi), /int files, ESP32-C6 radio firmware");
-    $("confirm-go").textContent = s.action === "remove" ? "Remove CPC" : s.action === "update" ? "Update CPC" : "Install CPC";
+    $("confirm-go").textContent = s.action === "remove" ? "Remove CPP" : s.action === "update" ? "Update CPP" : "Install CPP";
     box.hidden = false;
     box.scrollIntoView({ block: "center" });
     const done = (v) => { box.hidden = true; $("confirm-go").onclick = $("confirm-cancel").onclick = null; resolve(v); };
@@ -186,8 +186,8 @@ $("do-check").addEventListener("click", () => session(async (loader, ui) => {
   const st = await inspect(loader);
   showApps(st.apps);
   $("free").textContent = `${kb(st.free)} free in app storage`;
-  status(st.cpc ? `CPC ${st.cpcVersion || "(version unknown)"}, revision ${st.cpc.version} is installed. Nothing was written.` :
-    "CPC is not installed yet. Nothing was written.", "ok");
+  status(st.cpc ? `${st.cpc.title || CPC_APP.title} ${st.cpcVersion || "(version unknown)"}, revision ${st.cpc.version} is installed. Nothing was written.` :
+    "CPP is not installed yet. Nothing was written.", "ok");
 }));
 
 $("do-install").addEventListener("click", () => session(async (loader, ui) => {
@@ -196,16 +196,16 @@ $("do-install").addEventListener("click", () => session(async (loader, ui) => {
   showApps(r.apps);
   $("free").textContent = "";
   progress(1);
-  status(`Done: CPC ${image.version} (revision ${image.revision}) ${r.summary.action === "update" ? "updated" : "installed"} and ` +
+  status(`Done: CPP ${image.version} (revision ${image.revision}) ${r.summary.action === "update" ? "updated" : "installed"} and ` +
     `checked. The badge restarts into the launcher: open Apps → ${CPC_APP.title}.`, "ok");
 }));
 
 $("do-remove").addEventListener("click", () => session(async (loader, ui) => {
   const r = await remove(loader, ui);
-  if (r.notInstalled) { status("CPC was not installed. Nothing was written.", "ok"); return; }
+  if (r.notInstalled) { status("CPP was not installed. Nothing was written.", "ok"); return; }
   if (r.cancelled) { status("Cancelled. Nothing was written.", "ok"); return; }
   showApps(r.apps);
-  status("CPC removed and checked. Other apps and saved artwork (/int/cpc) stay. The badge restarts into the launcher.", "ok");
+  status("CPP removed and checked. Other apps and saved artwork (/int/cpc) stay. The badge restarts into the launcher.", "ok");
 }));
 
 // ---------------------------------------------------------------- SD card ZIP

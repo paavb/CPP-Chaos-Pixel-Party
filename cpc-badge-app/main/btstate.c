@@ -72,12 +72,12 @@ bool bt_teardown(bt_info_t* bt, const bt_ops_t* o) {
     // Reverse order of bring-up; each part only if it is up.
     if (up & BT_UP_HOST_TASK) {
         if ((rc = step(bt, o, BT_STOPPING, BTS_STOP_HOST, o->host_stop)) != 0)
-            return fail(bt, o, BTS_STOP_HOST, rc, "restart CPC to switch Bluetooth off");
+            return fail(bt, o, BTS_STOP_HOST, rc, "restart CPP to switch Bluetooth off");
         o->lock(); bt->up &= ~(uint32_t)BT_UP_HOST_TASK; bt->synced = false; o->unlock();
     }
     if (up & BT_UP_HOST_INIT) {
         if ((rc = step(bt, o, BT_STOPPING, BTS_STOP_DEINIT, o->host_deinit)) != 0)
-            return fail(bt, o, BTS_STOP_DEINIT, rc, "restart CPC to switch Bluetooth off");
+            return fail(bt, o, BTS_STOP_DEINIT, rc, "restart CPP to switch Bluetooth off");
         o->lock(); bt->up &= ~(uint32_t)BT_UP_HOST_INIT; o->unlock();
     }
     if (up & BT_UP_CTRL_ENABLE) {
@@ -245,7 +245,7 @@ const char* painter_diag_hint(painter_diag_t d) {
         case PD_BT_INITIALIZING: return "starting Bluetooth...";
         case PD_SCANNER_UNAVAILABLE: return "scanning could not be started: see Bluetooth (F2)";
         case PD_NOT_AUTHORIZED: return "the beacon refused this badge: same venue ID and passphrase on both?";
-        case PD_NO_BEACON: return "no CPC beacon heard: is a beacon running (ACTIVE) nearby?";
+        case PD_NO_BEACON: return "no CPP beacon heard: is a beacon running (ACTIVE) nearby?";
         case PD_OTHER_VENUE: return "only beacons with another venue ID heard: check Setup on both badges";
         case PD_BEACON_DETECTED: return "beacon heard, not connected yet";
         case PD_CONNECTING: return "connecting to the beacon...";

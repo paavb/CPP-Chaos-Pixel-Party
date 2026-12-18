@@ -26,7 +26,7 @@ const rejects = async (fn, re, what) => {
 // ---------------------------------------------------------------- one version source
 const rel = json("release.json");
 ok(Object.keys(rel).sort().join() === "revision,version", "release.json has exactly version and revision");
-ok(rel.version === "0.1.1" && rel.revision === 2, "release 0.1.1, revision 2 (pinned on purpose: changing it is a deliberate edit)");
+ok(rel.version === "0.2.0" && rel.revision === 3, "release CPP 0.2.0, revision 3 (pinned on purpose: changing it is a deliberate edit)");
 ok(RELEASE.version === rel.version && RELEASE.revision === rel.revision, "installer version.js = release.json");
 ok(json("cpc-installer/package.json").version === rel.version, "package.json = release.json");
 const meta = json("cpc-badge-app/metadata/metadata.json");
@@ -160,7 +160,7 @@ await rejects(() => checkPublished(pub, { ...man, size: man.size + 1 }, subtle),
 await rejects(() => checkPublished(pub.slice(0, -10), man, subtle), /bytes, the release says/, "truncated download");
 await rejects(() => checkPublished(pub, { ...man, sha256: "0".repeat(64) }, subtle), /SHA-256 mismatch/, "SHA-256 mismatch");
 await rejects(() => checkPublished(pub, { ...man, md5: "0".repeat(32) }, subtle), /MD5 mismatch/, "MD5 mismatch");
-await rejects(() => checkPublished(pub, { ...man, version: "0.2.0" }, subtle), /this installer is for/, "manifest of another release");
+await rejects(() => checkPublished(pub, { ...man, version: "9.9.9" }, subtle), /this installer is for/, "manifest of another release");
 await rejects(() => checkPublished(pub, { ...man, revision: rel.revision + 1 }, subtle), /this installer is for/, "manifest with another revision");
 await rejects(() => checkPublished(pub, { ...man, sha256: "xyz" }, subtle), /damaged: sha256/, "damaged manifest");
 await rejects(() => checkPublished(pub, null, subtle), /missing/, "no manifest");

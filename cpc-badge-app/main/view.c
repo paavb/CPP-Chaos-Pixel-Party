@@ -208,7 +208,7 @@ static void draw_role(const app_t* a) {
     gfx_clear(C_BG);
     // a rainbow band across the top: the palette, as a greeting
     for (int i = 0; i < CPC_PALETTE_SIZE; i++) gfx_fill(i * GFX_W / CPC_PALETTE_SIZE, 0, GFX_W / CPC_PALETTE_SIZE + 1, 14, gfx_hex(a->palette[i]));
-    gfx_text(60, 70, "Chaos Paint Canvas", C_TEXT, -1, 4);
+    gfx_text(60, 70, "Chaos Pixel Party", C_TEXT, -1, 4);
     gfx_text(64, 140, "Choose what this badge is today:", C_DIM, -1, 1);
     static const char* name[] = {"PAINTER", "BEACON"};
     static const char* desc[] = {"Walk up to a beacon and draw in its zone.",
@@ -227,7 +227,7 @@ static void draw_role(const app_t* a) {
     snprintf(s, sizeof(s), "Venue: %s   Beacon zone: %s   Selection: %s", a->set.venue_id, a->set.zone,
              mode_name(a->set.select_mode));
     gfx_text(60, 520, s, C_DIM, -1, 1);
-    snprintf(s, sizeof(s), "This badge: %08lX     CPC %s", (unsigned long)a->device_id, a->version);
+    snprintf(s, sizeof(s), "This badge: %08lX     CPP %s", (unsigned long)a->device_id, a->version);
     gfx_text(60, 548, s, C_DIM, -1, 1);
     gfx_text(60, 610, "1 / 2 or Up/Down + Enter: start   S: setup   B: Bluetooth   Esc: launcher", C_TEXT, -1, 1);
     if (a->bt.previous[0]) gfx_text(60, 580, a->bt.previous, C_WARN, -1, 1);

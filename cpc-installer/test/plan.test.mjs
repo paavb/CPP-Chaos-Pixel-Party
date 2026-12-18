@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
   parsePartitionTable, findAppfs, planInstall, planRemove, guardWrites, validatePlan, checkImage, readAppfsMeta,
-  CPC_APP, PT_OFFSET, PT_SIZE, MAX_APP_SIZE, WHY2025_APPFS,
+  CPC_APP, LEGACY_TITLES, PT_OFFSET, PT_SIZE, MAX_APP_SIZE, WHY2025_APPFS,
 } from "../js/plan.js";
 import { SECTOR, readMeta, listApps, metadataState } from "../js/appfs.js";
 import { testDir, makeFlash, applyWrites, makeImage, appBytes, ok, count } from "./helpers.mjs";
@@ -173,6 +173,28 @@ ok((() => { try { checkImage(makeImage(MAX_APP_SIZE + 64, 5)); return false; } c
   throwsCode(() => planInstall(s3(), appfs, { ...CPC_APP, data: cpc1 }), "DUPLICATE_TITLE", "CPC-like slug, other title");
   applyWrites(f3, planInstall(s3(), appfs, { slug: "com.example.notes", title: "Notes", data: other }).writes);
   ok(listApps(readMeta(s3(), appfs.size)).length === 2, "another app can still be installed next to a CPC");
+}
+// CPP rename: an installed CPC 0.1.x (same slug, old title) is updated in place and gets the new title;
+// an old-titled copy under another slug still counts as the same app.
+{
+  ok(CPC_APP.title === "Chaos Pixel Party" && CPC_APP.slug === "io.github.chaospaintcanvas.cpc", "CPP title, CPC slug kept");
+  const f = makeFlash(), s = () => f.slice(appfs.offset, appfs.offset + SECTOR);
+  applyWrites(f, planInstall(s(), appfs, { slug: "com.example.notes", title: "Notes", data: other }).writes);
+  applyWrites(f, planInstall(s(), appfs, { slug: CPC_APP.slug, title: LEGACY_TITLES[0], revision: 2, data: cpc1 }).writes);
+  const p = planInstall(s(), appfs, { ...CPC_APP, revision: 3, data: cpc1 });
+  ok(p.update, "CPC 0.1.x -> CPP is an update, not a new app");
+  applyWrites(f, p.writes);
+  const apps = listApps(readMeta(s(), appfs.size));
+  ok(apps.length === 2 && apps.some((a) => a.slug === "com.example.notes"), "other app kept by the rename update");
+  const mine = apps.find((a) => a.slug === CPC_APP.slug);
+  ok(mine.title === "Chaos Pixel Party" && mine.version === 3, "app list shows the new title and revision");
+  const g = makeFlash(), sg = () => g.slice(appfs.offset, appfs.offset + SECTOR);
+  applyWrites(g, planInstall(sg(), appfs, { slug: "com.example.oldcanvas", title: "Chaos Paint Canvas", data: cpc1 }).writes);
+  throwsCode(() => planInstall(sg(), appfs, { ...CPC_APP, data: cpc1 }), "DUPLICATE_TITLE", "old CPC title under another slug");
+  const h = makeFlash(), sh = () => h.slice(appfs.offset, appfs.offset + SECTOR);
+  applyWrites(h, planInstall(sh(), appfs, { slug: "com.example.notes", title: "Chaos Paint Canvas", data: other }).writes);
+  applyWrites(h, planInstall(sh(), appfs, { slug: "com.example.other", title: "Other", data: other }).writes);
+  ok(listApps(readMeta(sh(), appfs.size)).length === 2, "legacy title only matters when installing CPP itself");
 }
 
 // ---------------------------------------------------------------- not enough room for an update

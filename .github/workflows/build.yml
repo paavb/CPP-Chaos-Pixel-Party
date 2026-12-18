@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: tools/build_badge.sh
       - name: Package for the installer
-        run: python3 tools/package_release.py --notes "Chaos Paint Canvas $(python3 tools/release.py show | cut -d" " -f1), build ${GITHUB_SHA::7}"
+        run: python3 tools/package_release.py --notes "Chaos Pixel Party $(python3 tools/release.py show | cut -d" " -f1), build ${GITHUB_SHA::7}"
       - uses: actions/upload-artifact@v4
         with:
           name: cpc-why2025

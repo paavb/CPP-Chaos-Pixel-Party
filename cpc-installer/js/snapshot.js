@@ -28,8 +28,8 @@ export function parseSnapshot(bytes) {
   if (!(bytes instanceof Uint8Array)) throw new SnapshotError("Not a file.", "SNAP_TYPE");
   const td = new TextDecoder();
   if (bytes.length < SNAP_HDR + 4 || td.decode(bytes.subarray(0, 4)) !== "CPCZ")
-    throw new SnapshotError("This is not a CPC drawing file (no CPCZ header).", "SNAP_MAGIC");
-  if (bytes[4] !== 1) throw new SnapshotError(`Unknown CPC drawing format version ${bytes[4]}.`, "SNAP_VERSION");
+    throw new SnapshotError("This is not a CPP/CPC drawing file (no CPCZ header).", "SNAP_MAGIC");
+  if (bytes[4] !== 1) throw new SnapshotError(`Unknown CPP/CPC drawing format version ${bytes[4]}.`, "SNAP_VERSION");
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const stored = dv.getUint32(bytes.length - 4, true);
   if (crc32(bytes.subarray(0, bytes.length - 4)) !== stored)

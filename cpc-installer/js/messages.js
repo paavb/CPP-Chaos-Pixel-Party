@@ -5,8 +5,8 @@
 const WRITE_RECOVERY = [
   "Unplug and replug the badge's side USB-C cable (or switch the badge off and on).",
   "Click 'Choose serial port' and select the badge again.",
-  "Click 'Install or update CPC' again. This is safe: the app list is written last, so the badge still has its " +
-    "previous state (the old CPC, if there was one, and all other apps), and the install starts over.",
+  "Click 'Install or update CPP' again. This is safe: the app list is written last, so the badge still has its " +
+    "previous state (the previous CPP/CPC, if there was one, and all other apps), and the install starts over.",
 ];
 
 const CONNECT_RECOVERY = [

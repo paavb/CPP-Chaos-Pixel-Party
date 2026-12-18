@@ -20,10 +20,13 @@ import { FLASH_SIZE } from "./limits.js";
 export { MAX_APP_SIZE, FLASH_SIZE } from "./limits.js";
 
 // The app's identity in AppFS and on the SD card. Permanent: see docs/APP_IDENTITY.md before changing it.
+// The slug is unchanged since CPC 0.1.0 so that CPP installs as an update of CPC, not as a second app.
 export const CPC_APP = {
   slug: "io.github.chaospaintcanvas.cpc",
-  title: "Chaos Paint Canvas",
+  title: "Chaos Pixel Party",
 };
+// Titles this app had before (an app with one of these under another slug is the same app).
+export const LEGACY_TITLES = ["Chaos Paint Canvas"];
 
 export const PT_OFFSET = 0x8000;
 export const PT_SIZE = 0xc00;
@@ -97,7 +100,7 @@ export function findAppfs(parts) {
   if (!all.length) {
     const labels = parts.map((p) => p.label).join(", ");
     throw new PlanError(`This badge has no app storage (AppFS) partition (it has: ${labels}). It is probably still ` +
-      "running the original BadgeVMS firmware. CPC is an app for the Tanmatsu launcher: install the launcher " +
+      "running the original BadgeVMS firmware. CPP is an app for the Tanmatsu launcher: install the launcher " +
       "first (see 'Before you start'), then come back.", "NO_APPFS");
   }
   if (all.length > 1) throw new PlanError("This badge has more than one AppFS partition: unknown layout, nothing written.", "PT_BAD");
@@ -172,8 +175,9 @@ export function planInstall(sector0, appfs, { slug, title, revision, data }) {
   const before = listApps(meta);
   // another copy of the same app under another slug (an older or hand-made install): never a second CPC.
   // The slug rule only applies when the app being installed is a CPC itself.
-  const cpcLike = (s) => /chaos.?paint/i.test(s);
-  const twin = before.find((a) => a.slug !== slug && (a.title === title || (cpcLike(slug) && cpcLike(a.slug))));
+  const cpcLike = (s) => /chaos.?(paint|pixel)/i.test(s);
+  const sameTitle = (t) => t === title || (cpcLike(slug) && LEGACY_TITLES.includes(t));
+  const twin = before.find((a) => a.slug !== slug && (sameTitle(a.title) || (cpcLike(slug) && cpcLike(a.slug))));
   if (twin)
     throw new PlanError(`"${title}" is already installed under another name (${twin.slug}). Remove that copy in the ` +
       "launcher first, so the badge does not end up with two.", "DUPLICATE_TITLE");

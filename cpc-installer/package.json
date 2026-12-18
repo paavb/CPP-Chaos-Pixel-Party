@@ -1,8 +1,8 @@
 {
   "name": "cpc-installer",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
-  "description": "Chaos Paint Canvas web installer for the WHY2025 badge (static site, no build step)",
+  "description": "Chaos Pixel Party (CPP) web flasher for the WHY2025 badge (static site, no build step)",
   "type": "module",
   "license": "MIT",
   "scripts": {

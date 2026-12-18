@@ -46,4 +46,4 @@ deps:
 
 release:          # build the badge app and put it into the installer site (cpc-installer/firmware/)
 	tools/build_badge.sh
-	python3 tools/package_release.py --notes "Chaos Paint Canvas $$(python3 tools/release.py show | cut -d' ' -f1)"
+	python3 tools/package_release.py --notes "Chaos Pixel Party $$(python3 tools/release.py show | cut -d' ' -f1)"
