@@ -1,4 +1,4 @@
-third_party/
+/third_party
 cpc-badge-app/build/
 cpc-badge-app/sdkconfig_*
 cpc-badge-app/managed_components/
