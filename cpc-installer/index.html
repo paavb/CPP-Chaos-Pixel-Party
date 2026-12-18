@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaos Paint Canvas · installer for the WHY2025 badge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="rainbow" aria-hidden="true"></div>
+<main>
+  <header>
+    <p class="kicker">WHY2025 badge · app installer</p>
+    <h1>Chaos Paint Canvas</h1>
+    <p class="lede">Collaborative pixel art over Bluetooth. One app for every badge: when it starts, you choose
+      <b>Painter</b> or <b>Beacon</b>. This page installs and updates the app. It does not touch the badge's
+      system firmware.</p>
+    <a id="hwtest-top" class="hwtest-link" href="hwtest.html" target="_blank" rel="noopener">Hardware Test (read-only)</a>
+  </header>
+
+  <section id="unsupported" class="note bad" hidden>
+    Installing over USB needs Web Serial: use Chrome or Edge on a desktop or laptop computer. The SD card download
+    further down works in any browser.
+  </section>
+
+  <section class="card">
+    <h2><span class="n">0</span> Before you start</h2>
+    <ul>
+      <li>The badge must run the <b>Tanmatsu launcher</b> (the app menu with <i>Apps</i>). If it still runs the
+        original BadgeVMS firmware, install the launcher first with the
+        <a href="https://sebastius.github.io/why2025-tanmatsu/" rel="noopener">WHY2025 Tanmatsu web flasher</a>
+        (<i>First install</i>). That is a system firmware change made by that project, not by this page; read its
+        instructions. Going back to BadgeVMS is possible with the
+        <a href="https://why-prog.heplaphon.com/" rel="noopener">official BadgeVMS flasher</a>.</li>
+      <li>A USB-C <b>data</b> cable, into the USB-C port on the badge's <b>side</b> (a CH340 serial port). The
+        bottom port is for charging and is not used here.</li>
+      <li>Chrome or Edge on a computer. On Linux you may need to be in the <code>dialout</code> group.</li>
+      <li>This page can check the badge first: <i>Check badge</i> reads the partition table and the list of
+        installed apps and writes nothing.</li>
+      <li>First time with this badge? Run the
+        <a id="hwtest-link" href="hwtest.html" target="_blank" rel="noopener"><b>read-only checksum test</b></a> once. It checks that the badge
+        can confirm its own flash contents (which every install relies on), only reads, and writes or erases
+        nothing. Install only after it says PASS.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">1</span> Get the app</h2>
+    <div id="release" class="muted">Looking for a published build…</div>
+    <button id="use-release" class="primary" hidden>Use the published build</button>
+    <p class="muted small">This installer is for CPC <span id="this-release"></span>.</p>
+    <details class="own">
+      <summary>Or use an app you built yourself</summary>
+      <p>Choose <code>cpc-badge-app/build/why2025/application.bin</code> (see the README for building). It must be
+        built from the same <code>release.json</code> as this installer; the version inside the app is checked.</p>
+      <input id="pick-file" type="file" accept=".bin,application/octet-stream">
+    </details>
+    <dl id="img-info" class="img" hidden>
+      <dt>App</dt><dd id="img-name"></dd>
+      <dt>Size</dt><dd id="img-size"></dd>
+      <dt>MD5</dt><dd><code id="img-md5"></code></dd>
+      <dt>SHA-256</dt><dd><code id="img-sha"></code></dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">2</span> Connect the badge</h2>
+    <p>Switch the badge on, plug it in by the side port and choose its serial port (often <i>USB Serial</i> or
+      <i>CH340</i>).</p>
+    <button id="connect" class="primary">Choose serial port</button>
+    <span id="port-state" class="muted">Not connected</span>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">3</span> Install</h2>
+    <div class="actions">
+      <button id="do-install" class="primary" disabled>Install or update CPC</button>
+      <button id="do-check" disabled>Check badge</button>
+      <button id="do-remove" disabled>Remove CPC</button>
+    </div>
+    <p class="muted small">Writes only into the badge's app storage (AppFS, 0x420000–0xC1FFFF): the CPC app into
+      free pages, then the app list. Before anything is written you see exactly what will happen and confirm it.
+      Other apps, WiFi networks, saved files, the launcher and the radio firmware stay as they are. The badge
+      restarts into the launcher afterwards. Two badges? Do one, plug in the other, choose its port, install
+      again.</p>
+    <section id="confirm" class="confirm" hidden>
+      <h3 id="confirm-title">Install CPC on this badge?</h3>
+      <dl id="confirm-list"></dl>
+      <button id="confirm-go" class="primary">Install CPC</button>
+      <button id="confirm-cancel">Cancel</button>
+    </section>
+    <div class="progress"><span id="bar"></span></div>
+    <p id="status" class="status">Choose the app and the port.</p>
+    <ol id="status-steps" class="steps" hidden></ol>
+    <div id="badge-info" hidden>
+      <h3>Apps on this badge</h3>
+      <ul id="installed"></ul>
+      <p id="free" class="muted small"></p>
+    </div>
+    <details><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+
+  <section class="card">
+    <h2>No USB? Use the SD card</h2>
+    <p>Download a ZIP and unpack it in the top folder of the badge's SD card. It makes
+      <code>apps/<span id="slug"></span>/</code>; put the card back and the launcher lists the app and copies it
+      into app storage when you start it.</p>
+    <p class="muted small">Updating this way: if CPC is already in the badge's app storage, the launcher keeps
+      starting that copy. Remove it first (in the launcher, or <i>Remove CPC</i> above), or update over USB.</p>
+    <button id="do-zip" disabled>Download ZIP for the SD card</button>
+  </section>
+
+  <section class="card">
+    <h2>Using it at home with two badges</h2>
+    <ol>
+      <li>Install CPC on both badges.</li>
+      <li>Badge A: open CPC, press <kbd>2</kbd> for <b>Beacon</b>. It shows the zone (D2) and waits for painters.</li>
+      <li>Badge B: open CPC, press <kbd>1</kbd> for <b>Painter</b>. Within a few seconds it finds the beacon,
+        connects and shows <i>connected · ready</i>.</li>
+      <li>Draw on either badge: arrow keys move, <kbd>Space</kbd> paints, <kbd>Backspace</kbd> erases,
+        <kbd>Tab</kbd> or <kbd>,</kbd> <kbd>.</kbd> pick a colour, <kbd>#</kbd> types a colour, <kbd>P</kbd>
+        paints while moving, <kbd>F1</kbd> opens the menu.</li>
+    </ol>
+    <p class="muted small">Both badges must use the same venue ID and passphrase (Setup, <kbd>S</kbd> on the start
+      screen). The defaults match, so it works out of the box at home; change both for anything public.</p>
+  </section>
+
+  <section class="card" id="drawing-status">
+    <h2>Current Drawing Status</h2>
+    <p>Shows the <b>last saved drawing</b> of a beacon zone, read-only. On the beacon badge choose
+      <i>F1 menu &gt; Export saved drawing to SD card</i>; it copies the saved file (saved every 10 seconds while
+      something changes) to <code>/sd/cpc/</code>. Open that <code>.cpcz</code> file here from the SD card.
+      This view only reads the file: it never connects to the badge and never changes the file or the badge.</p>
+    <p><input type="file" id="snap-file" accept=".cpcz,.bin"></p>
+    <p id="snap-status" class="muted">No drawing opened.</p>
+    <div id="snap-view" hidden>
+      <canvas id="snap-canvas" width="640" height="576" aria-label="Last saved drawing"></canvas>
+      <dl id="snap-info" class="info"></dl>
+    </div>
+    <p class="muted">Not shown: the live canvas on the badge and pixels drawn after the last save. Reading the
+      saved file straight from the badge over USB is not available yet (the internal storage uses wear levelling;
+      see README, <i>Current Drawing Status</i>).</p>
+  </section>
+
+  <section class="card">
+    <h2>Troubleshooting and recovery</h2>
+    <dl class="faq">
+      <dt>"No app storage (AppFS) partition"</dt>
+      <dd>The badge does not run the Tanmatsu launcher yet. See step 0.</dd>
+      <dt>"Found an ESP32-… on this port, not the badge's ESP32-P4"</dt>
+      <dd>Wrong port or the bottom USB-C port. Use the side port.</dd>
+      <dt>"esptool's flasher stub is not running" or "The badge did not answer a checksum request"</dt>
+      <dd>Nothing was written: the installer only continues when the badge confirms every read with its own
+        checksum. Replug the badge and try again. The <a href="hwtest.html" target="_blank" rel="noopener">read-only checksum test</a> shows
+        whether checksums work on your badge; it does not write anything.</dd>
+      <dt>The port does not open, or the connection times out</dt>
+      <dd>Close other programs that use the port (a serial monitor, another tab with a flasher), replug, and try
+        again. Some cables only charge.</dd>
+      <dt>The app starts but says "no radio" or "BLE controller did not start"</dt>
+      <dd>The ESP32-C6 radio firmware is missing or older than the launcher expects. The launcher's
+        <i>First install</i> on the WHY2025 Tanmatsu web flasher writes it. CPC itself never writes the radio.</dd>
+      <dt>Painter shows "not authorized"</dt>
+      <dd>The two badges use different venue IDs or passphrases (Setup on the start screen).</dd>
+      <dt>The connection was lost while writing</dt>
+      <dd>Reconnect the badge, choose the port again and run <i>Install</i> again: that is safe. Nothing outside app
+        storage is ever written, the new app only goes into free pages, and the app list is written last, so until
+        the very end the badge keeps its previous state: the old CPC (if there was one) and all other apps. To
+        leave CPC completely, use <i>Remove CPC</i>. Saved artwork in <code>/int/cpc</code> stays until you delete
+        it in the launcher's file browser.</dd>
+      <dt>"The badge's app list could not be read correctly or is damaged"</dt>
+      <dd>Nothing was written. Restart the badge into the launcher (it checks its app storage at start), then try
+        again. If it stays, try another cable or USB port.</dd>
+      <dt>"Not enough free room in app storage"</dt>
+      <dd>An update keeps the installed CPC untouched until the new one is complete, so it needs room of its own.
+        Remove an app you do not need in the launcher, or remove CPC first.</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Release notes and checksums</h2>
+    <pre id="rel-files" class="muted">No published build yet.</pre>
+    <p id="notes" class="small"></p>
+    <p class="muted small">System firmware tools (bootloader, partition table, radio) are deliberately not part of
+      this site. App installation and system firmware flashing are different operations.</p>
+  </section>
+
+  <footer class="muted small">
+    Chaos Paint Canvas, MIT licence. Uses esptool-js (Apache-2.0, Espressif) and the AppFS, ZIP and MD5 helpers of
+    <a href="https://github.com/sebastius/why2025-tanmatsu" rel="noopener">sebastius/why2025-tanmatsu</a> (MIT).
+  </footer>
+</main>
+<script type="module" src="js/installer.js"></script>
+</body>
+</html>

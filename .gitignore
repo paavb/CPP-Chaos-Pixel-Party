@@ -1,0 +1,12 @@
+third_party/
+cpc-badge-app/build/
+cpc-badge-app/sdkconfig_*
+cpc-badge-app/managed_components/
+cpc-badge-app/dependencies.lock
+cpc-core/build/
+tools/build/
+tools/out/
+esp-idf/
+cpc-installer/test/out/
+cpc-badge-app/test/build/
+__pycache__/

@@ -1,0 +1,15 @@
+{
+  "name": "cpc-installer",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Chaos Paint Canvas web installer for the WHY2025 badge (static site, no build step)",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test/modules.test.mjs && node test/plan.test.mjs && node test/interrupt.test.mjs && node test/session.test.mjs && node test/md5check.test.mjs && node test/serial.test.mjs && node test/snapshot.test.mjs && node test/md5timeout.test.mjs && node test/hwtest.test.mjs && node test/release.test.mjs",
+    "test:appfs": "npm test && python3 test/verify_appfs.py"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

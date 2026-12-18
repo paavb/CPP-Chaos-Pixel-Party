@@ -1,0 +1,27 @@
+{
+  "name": "Chaos Paint Canvas",
+  "description": "Collaborative pixel art over BLE. Pick Painter or Beacon at start: a beacon holds the canvas of one zone, painters near it draw on it.",
+  "categories": [
+    "graphics"
+  ],
+  "version": "0.1.1",
+  "icon": {
+    "16x16": "icon16.png",
+    "32x32": "icon32.png",
+    "64x64": "icon64.png"
+  },
+  "author": "Chaos Paint Canvas",
+  "license_type": "MIT",
+  "application": [
+    {
+      "targets": [
+        "why2025"
+      ],
+      "revision": 2,
+      "bsp_version": 2,
+      "type": "appfs",
+      "executable": "cpc-why2025.bin"
+    }
+  ],
+  "license_file": "LICENSE"
+}
