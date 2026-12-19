@@ -18,6 +18,7 @@ typedef enum {
     EDIT_TOO_SHORT,    // cannot save: passphrase shorter than EDIT_PASS_MIN
     EDIT_BAD_COLOUR,   // cannot save: not #RRGGBB
     EDIT_TOO_LONG,     // cannot save: longer than the destination (only possible if the buffer was filled elsewhere)
+    EDIT_BAD_ZONE,     // cannot save: not a grid position such as A1, D3 or AA12 (0.3.0)
 } edit_status_t;
 
 // Maximum number of characters for a field (destination size - 1). 0 for EDIT_NONE.
@@ -42,3 +43,17 @@ edit_status_t edit_commit(edit_field_t f, const char* buf, settings_t* s, cpc_rg
 
 // Short English text for a status, for the status line.
 const char* edit_status_text(edit_status_t st, edit_field_t f, char* out, size_t out_size);
+
+// ---------------------------------------------------------------- beacon position (CPP 0.3.0)
+// What was typed as a beacon position: a grid label (any case) gives its upper-case, NUL-padded zone; empty text
+// gives an all-zero zone (remove from the grid). EDIT_BAD_ZONE for anything else.
+edit_status_t edit_parse_position(const char* buf, char zone[CPC_ZONE_LEN]);
+
+// Settings saved by CPP 0.2.x (blob version 1) have no position version, and every beacon that was never set up
+// says "D2" there because that used to be the default. Version 1 settings are upgraded like this: zone "D2" becomes
+// "not placed" (the D2 canvas file stays on the badge; placing the beacon on D2 again brings it back); any other
+// zone stays, with position version 1. Zones that are not grid labels (allowed before 0.3.0) are kept as they are.
+void settings_upgrade_v1(settings_t* s);
+
+// Painter: another heard beacon already holding that position (its id), or 0. own: the beacon being placed.
+uint32_t edit_position_taken(const list_entry_t* list, int n, uint32_t own, const char zone[CPC_ZONE_LEN]);

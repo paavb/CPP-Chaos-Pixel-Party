@@ -50,8 +50,9 @@ static cpc_authority_t* auth;  // == app.authority, in PSRAM
 static uint8_t          venue_secret[32];
 static uint8_t          mfg[CPC_ADV_MFG_LEN];
 static QueueHandle_t    notes;
-static uint16_t         h_info, h_chal, h_auth, h_snap, h_event, h_notify;
+static uint16_t         h_info, h_chal, h_auth, h_snap, h_event, h_notify, h_pos;
 static bool             dirty;
+static volatile bool    switch_pending;  // the position changed: switch to the new zone's canvas (beacon_tick)
 static uint32_t         local_counter;
 static uint32_t         boot_nonce;
 static int              gap_event(struct ble_gap_event* ev, void* arg);
@@ -63,6 +64,16 @@ static int         log_n;
 static bool        log_overflow;
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+// Placed on the grid (0.3.0)? An unplaced beacon advertises an all-zero zone, is not open for drawing (auto
+// selection skips it), keeps no canvas file and accepts no pixels; painters can still connect to place it.
+static bool placed(void) { return cpc_zone_placed(app.place.zone); }
+
+static void device_name(void) {
+    char name[16];
+    snprintf(name, sizeof(name), "CPC-%s", app.set.zone[0] ? app.set.zone : "none");
+    ble_svc_gap_device_name_set(name);
+}
 
 static conn_t* conn_find(uint16_t h) {
     for (int i = 0; i < MAX_CONNS; i++)
@@ -150,7 +161,7 @@ static void build_info(uint8_t o[CPC_INFO_LEN]) {
     cpc_put16(o + 14, auth->canvas.h);
     cpc_put32(o + 16, app.beacon_id);
     cpc_put32(o + 20, auth->head_seq);
-    o[24] = CPC_ADV_FLAG_OPEN;
+    o[24] = placed() ? CPC_ADV_FLAG_OPEN : 0;
 }
 
 static void handle_auth(conn_t* c, const uint8_t* buf, uint16_t len) {
@@ -194,6 +205,8 @@ static void handle_event(conn_t* c, const uint8_t* buf, uint16_t len) {
         status = CPC_REJ_MALFORMED;
         memset(&e, 0, sizeof(e));
         if (len >= 20) e.event_id = cpc_get64(buf + 12);
+    } else if (!placed() || switch_pending) {
+        status = CPC_REJ_ZONE;  // no zone to draw in (yet), or moving to another one right now
     } else if (!c->authorized || (int32_t)(c->expires_ms - now_ms()) <= 0) {
         c->authorized = false;
         status        = CPC_REJ_UNAUTH;
@@ -218,6 +231,38 @@ static void handle_event(conn_t* c, const uint8_t* buf, uint16_t len) {
     count_painters();
 }
 
+// A painter places this beacon (0.3.0). Only an authorized painter, with a request signed with its session key
+// and bound to this beacon; applied by compare-and-set on the position version (cpc_position_apply), so an older
+// or concurrent request never overwrites a newer placement and a repeated one changes nothing. The answer goes to
+// the writer; on a change the switch to the new zone follows in beacon_tick, after the answer is out.
+static void handle_position(conn_t* c, const uint8_t* buf, uint16_t len) {
+    cpc_pos_write_t  w;
+    cpc_pos_status_t st;
+    if (!cpc_pos_write_decode(buf, len, &w)) {
+        st = CPC_POS_INVALID;
+    } else if (!c->authorized || (int32_t)(c->expires_ms - now_ms()) <= 0) {
+        c->authorized = false;
+        st            = CPC_POS_UNAUTH;
+    } else if (w.device_id != c->device_id || !cpc_pos_write_verify(&w, app.beacon_id, c->session_key)) {
+        st = CPC_POS_BAD_MAC;
+    } else if (switch_pending) {
+        st = CPC_POS_STALE;  // a change is being carried out: the sender reads the new version and decides again
+    } else {
+        st = cpc_position_apply(&app.place, w.base_version, w.zone);
+    }
+    uint8_t n[CPC_N_POS_LEN];
+    cpc_pos_result_encode(st, &app.place, n);
+    queue_note(c->handle, 0, n, sizeof(n));
+    char z[CPC_ZONE_LEN + 1];
+    cpc_zone_str(app.place.zone, z);
+    if (st == CPC_POS_APPLIED) {
+        switch_pending = true;
+        app_message("painter %08lX placed this beacon: %s", (unsigned long)c->device_id, z[0] ? z : "not placed");
+    } else if (st == CPC_POS_STALE) {
+        app_message("an older placement was refused (position stays %s)", z[0] ? z : "not placed");
+    }
+}
+
 static int access_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt_access_ctxt* ctxt, void* arg) {
     int rc = 0;
     app_lock();
@@ -239,9 +284,15 @@ static int access_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt
             rc = os_mbuf_append(ctxt->om, c->nonce, CPC_NONCE_LEN) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
         } else if (attr_handle == h_auth) {
             rc = os_mbuf_append(ctxt->om, c->auth_result, CPC_AUTH_RESULT_LEN) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
+        } else if (attr_handle == h_pos) {
+            uint8_t o[CPC_POS_INFO_LEN];
+            cpc_pos_info_encode(&app.place, o);
+            rc = os_mbuf_append(ctxt->om, o, sizeof(o)) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
         } else if (attr_handle == h_snap) {
             if (!c->authorized) {
                 rc = BLE_ATT_ERR_INSUFFICIENT_AUTHOR;
+            } else if (!cpc_zone_placed(auth->zone)) {
+                rc = BLE_ATT_ERR_UNLIKELY;  // no canvas until the beacon is placed
             } else {
                 uint16_t total = (uint16_t)cpc_canvas_bytes(&auth->canvas);
                 uint16_t mtu   = ble_att_mtu(conn_handle);
@@ -271,6 +322,8 @@ static int access_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt
             else c->snap_off = cpc_get16(buf);
         } else if (attr_handle == h_event) {
             handle_event(c, buf, len);  // the answer comes as a notification (ACK), also for rejections
+        } else if (attr_handle == h_pos) {
+            handle_position(c, buf, len);  // the answer comes as a notification (CPC_N_POS)
         } else {
             rc = BLE_ATT_ERR_UNLIKELY;
         }
@@ -282,7 +335,7 @@ static int access_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt
 static const ble_uuid128_t u_svc = CPC_UUID128(CPC_UUID_SERVICE), u_info = CPC_UUID128(CPC_UUID_INFO),
                            u_chal = CPC_UUID128(CPC_UUID_CHALLENGE), u_auth = CPC_UUID128(CPC_UUID_AUTH),
                            u_snap = CPC_UUID128(CPC_UUID_SNAPSHOT), u_event = CPC_UUID128(CPC_UUID_EVENT),
-                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY);
+                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY), u_pos = CPC_UUID128(CPC_UUID_POSITION);
 
 static const struct ble_gatt_svc_def services[] = {
     {
@@ -302,6 +355,10 @@ static const struct ble_gatt_svc_def services[] = {
                  .val_handle = &h_snap},
                 {.uuid = &u_event.u, .access_cb = access_cb, .flags = BLE_GATT_CHR_F_WRITE, .val_handle = &h_event},
                 {.uuid = &u_notify.u, .access_cb = access_cb, .flags = BLE_GATT_CHR_F_NOTIFY, .val_handle = &h_notify},
+                {.uuid       = &u_pos.u,
+                 .access_cb  = access_cb,
+                 .flags      = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE,
+                 .val_handle = &h_pos},
                 {0},
             },
     },
@@ -400,9 +457,7 @@ int beacon_register_services(void) {
     int rc = ble_gatts_count_cfg(services);
     if (rc == 0) rc = ble_gatts_add_svcs(services);
     if (rc) ESP_LOGE(TAG, "GATT registration failed: %d", rc);
-    char name[16];
-    snprintf(name, sizeof(name), "CPC-%s", app.set.zone);
-    ble_svc_gap_device_name_set(name);
+    device_name();
     app_lock();
     app.bobs.services_ok = rc == 0;
     app_unlock();
@@ -426,6 +481,29 @@ static void on_stop(void) {
 }
 
 // ---------------------------------------------------------------- start, local drawing, persistence
+// The canvas of the current position: the saved file of this venue and zone if any (a mismatch never overwrites
+// another zone's file), then the events logged after it. Not placed: an empty canvas that is never saved.
+// Also the advertisement data. Called by beacon_start and, under the lock, by switch_zone.
+static void load_position(void) {
+    cpc_zone_str(app.place.zone, app.zone);
+    if (!placed() || !store_load_zone(app.venue_token, app.zone, auth) || auth->venue_token != app.venue_token ||
+        auth->config_version != VENUE_CONFIG_VERSION || memcmp(auth->zone, app.place.zone, CPC_ZONE_LEN) != 0 ||
+        auth->canvas.w != ZONE_W || auth->canvas.h != ZONE_H) {
+        cpc_authority_init(auth, app.zone, app.venue_token, VENUE_CONFIG_VERSION, ZONE_W, ZONE_H);
+    }
+    if (placed()) {
+        int replayed = store_replay_log(app.venue_token, app.zone, auth);  // power cut between snapshots
+        if (replayed) {
+            ESP_LOGI(TAG, "replayed %d logged events, head seq %lu", replayed, (unsigned long)auth->head_seq);
+            dirty = true;  // fold them into a snapshot soon
+        }
+    }
+    cpc_adv_t adv = {.proto_major = CPC_PROTO_MAJOR, .proto_minor = CPC_PROTO_MINOR, .venue_token = app.venue_token,
+                     .beacon_id = app.beacon_id, .flags = placed() ? CPC_ADV_FLAG_OPEN : 0};
+    memcpy(adv.zone, app.place.zone, CPC_ZONE_LEN);
+    cpc_adv_encode(&adv, mfg);
+}
+
 void beacon_start(void) {
     boot_nonce = esp_random();
     auth = heap_caps_calloc(1, sizeof(cpc_authority_t), MALLOC_CAP_SPIRAM);
@@ -434,37 +512,21 @@ void beacon_start(void) {
         return;
     }
     cpc_venue_secret(app.set.passphrase, venue_secret);
-    cpc_zone_set(app.zone, app.set.zone);  // normalised (upper case)
-    app.zone[CPC_ZONE_LEN] = 0;
-    // The saved canvas of this venue and zone, if any; a mismatch never overwrites another zone's file.
-    if (!store_load_zone(app.venue_token, app.zone, auth) || auth->venue_token != app.venue_token ||
-        auth->config_version != VENUE_CONFIG_VERSION || memcmp(auth->zone, app.zone, CPC_ZONE_LEN) != 0 ||
-        auth->canvas.w != ZONE_W || auth->canvas.h != ZONE_H) {
-        cpc_authority_init(auth, app.zone, app.venue_token, VENUE_CONFIG_VERSION, ZONE_W, ZONE_H);
-    }
-    // events accepted after the last snapshot (power cut between snapshots)
-    int replayed = store_replay_log(app.venue_token, app.zone, auth);
-    if (replayed) {
-        ESP_LOGI(TAG, "replayed %d logged events, head seq %lu", replayed, (unsigned long)auth->head_seq);
-        dirty = true;  // fold them into a snapshot soon
-    }
     app_lock();
-    app.authority = auth;
     app.beacon_id = app.device_id;
+    cpc_zone_set(app.place.zone, app.set.zone);  // normalised (upper case); "" = not placed
+    app.place.version = app.set.pos_version;
+    load_position();
+    app.authority = auth;
     app_unlock();
-    cpc_adv_t adv = {.proto_major = CPC_PROTO_MAJOR, .proto_minor = CPC_PROTO_MINOR, .venue_token = app.venue_token,
-                     .beacon_id = app.beacon_id, .flags = CPC_ADV_FLAG_OPEN};
-    memcpy(adv.zone, auth->zone, CPC_ZONE_LEN);
-    cpc_adv_encode(&adv, mfg);
+    if (!placed()) app_message("this beacon is not placed yet: Esc > Beacon > Position");
 
     notes = xQueueCreate(32, sizeof(note_t));
     xTaskCreatePinnedToCore(notify_task, "cpc-notify", 4096, NULL, 5, NULL, 1);
     app_lock();
     app.bobs.max_conns = MAX_CONNS;
     app_unlock();
-    char name[16];
-    snprintf(name, sizeof(name), "CPC-%s", app.set.zone);  // zone may have changed in Setup since Bluetooth started
-    ble_svc_gap_device_name_set(name);
+    device_name();  // the position may have changed in Setup since Bluetooth started
     const ble_role_t r = {.on_sync = on_sync, .on_stop = on_stop};
     ble_set_role(&r);  // Bluetooth already on (switched on before the role): advertising starts now
     app_lock();
@@ -474,8 +536,20 @@ void beacon_start(void) {
     if (!pending && (p == BT_OFF || p == BT_FAILED)) ble_request(true);  // a beacon needs Bluetooth: switch it on
 }
 
+cpc_pos_status_t beacon_place(const char zone[CPC_ZONE_LEN]) {
+    app_lock();
+    cpc_pos_status_t st = switch_pending ? CPC_POS_STALE : cpc_position_apply(&app.place, app.place.version, zone);
+    if (st == CPC_POS_APPLIED) switch_pending = true;
+    app_unlock();
+    return st;
+}
+
 void beacon_local_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
     if (!auth) return;
+    if (!placed() || switch_pending) {
+        app_message(placed() ? "moving to the new position..." : "place this beacon first: Esc > Beacon > Position");
+        return;
+    }
     cpc_event_t e = {.proto_major = CPC_PROTO_MAJOR, .op = op, .config_version = auth->config_version,
                      .venue_token = auth->venue_token, .device_id = app.device_id, .x = (uint16_t)x,
                      .y = (uint16_t)y, .rgb = rgb};
@@ -535,18 +609,22 @@ static void status_tick(uint32_t now) {
     }
 }
 
-void beacon_tick(uint32_t now) {
-    static uint32_t    last_snapshot;
-    static uint8_t*    blob;
-    static cpc_event_t pending_log[LOG_RING];
-    status_tick(now);
-    if (!auth) return;
+static uint32_t    last_snapshot;
+static uint8_t*    blob;
+static cpc_event_t pending_log[LOG_RING];
+
+// Accepted events to the log at once; a snapshot every 10 s with changes, or now (force). Nothing while the canvas
+// in use belongs to no zone. Decided by the canvas itself (auth->zone), not by app.place: during a change of position
+// app.place already holds the new position while the old zone's canvas still has to be saved (switch_zone).
+static void persist(uint32_t now, bool force) {
     if (!blob) blob = heap_caps_malloc(16 * 1024, MALLOC_CAP_SPIRAM);
     if (!blob) return;
-    bool   snapshot = dirty && (now - last_snapshot >= 10000 || log_overflow);
-    size_t n        = 0;
+    char zone[CPC_ZONE_LEN + 1];
     app_lock();
-    int ln = log_n;
+    bool   keep     = cpc_zone_placed(auth->zone);
+    bool   snapshot = keep && dirty && (force || now - last_snapshot >= 10000 || log_overflow);
+    int    ln       = keep ? log_n : 0;
+    size_t n        = 0;
     memcpy(pending_log, log_ring, sizeof(cpc_event_t) * ln);
     log_n = 0;
     if (snapshot) {
@@ -554,10 +632,59 @@ void beacon_tick(uint32_t now) {
         dirty        = false;
         log_overflow = false;
     }
+    memcpy(zone, app.zone, sizeof(zone));
     app_unlock();
-    if (ln) store_append_log(app.venue_token, app.zone, pending_log, ln);
+    if (ln) store_append_log(app.venue_token, zone, pending_log, ln);
     if (snapshot) {
         last_snapshot = now;
-        if (n && store_save_zone(app.venue_token, app.zone, blob, n)) store_clear_log(app.venue_token, app.zone);
+        if (n && store_save_zone(app.venue_token, zone, blob, n)) store_clear_log(app.venue_token, zone);
     }
+}
+
+// Carries out a change of position (0.3.0): the old zone's canvas is saved first, the new position is saved in the
+// settings, the canvas of the new zone is loaded, the painters are disconnected (they reconnect and fetch the new
+// canvas; their pixels of the old zone are dropped by them) and the new position is advertised.
+static void switch_zone(uint32_t now) {
+    persist(now, true);
+    settings_t copy;
+    app_lock();
+    char z[CPC_ZONE_LEN + 1];
+    cpc_zone_str(app.place.zone, z);
+    memcpy(app.set.zone, z, sizeof(app.set.zone));
+    app.set.pos_version = app.place.version;
+    copy                = app.set;
+    dirty               = false;
+    log_n               = 0;
+    log_overflow        = false;
+    load_position();  // new canvas and advertisement data, under the lock: GATT reads see one or the other
+    uint16_t handles[MAX_CONNS];
+    int      nh = 0;
+    for (int i = 0; i < MAX_CONNS; i++)
+        if (conns[i].used) handles[nh++] = conns[i].handle;
+    switch_pending = false;
+    app_unlock();
+    settings_save(&copy);
+    device_name();
+    ESP_LOGI(TAG, "position now %s (version %lu)", z[0] ? z : "not placed", (unsigned long)copy.pos_version);
+    if (z[0]) app_message("this beacon is now on %s", z);
+    else app_message("this beacon is no longer on the grid");
+    if (ble_ready()) {
+        ble_gap_adv_stop();  // the old advertisement data: restarted below with the new zone
+        for (int i = 0; i < nh; i++) ble_gap_terminate(handles[i], BLE_ERR_REM_USER_CONN_TERM);
+        advertise();
+    }
+}
+
+void beacon_tick(uint32_t now) {
+    status_tick(now);
+    if (!auth) return;
+    if (switch_pending) {
+        static uint32_t asked;  // give the answer to the painter (notify task) a moment to go out first
+        if (!asked) asked = now ? now : 1;
+        if (now - asked < 300) return;
+        asked = 0;
+        switch_zone(now);
+        return;
+    }
+    persist(now, false);
 }

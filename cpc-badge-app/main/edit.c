@@ -13,6 +13,7 @@ size_t edit_max_len(edit_field_t f) {
         case EDIT_ZONE: return FIELD_SIZE(zone) - 1;         // 4 (CPC_ZONE_LEN)
         case EDIT_NICK: return FIELD_SIZE(nickname) - 1;     // 15
         case EDIT_HEX: return 7;                             // "#RRGGBB"
+        case EDIT_PLACE: return CPC_ZONE_LEN;                // 4: "AA12"
         default: return 0;
     }
 }
@@ -29,7 +30,8 @@ void edit_begin(edit_field_t f, const settings_t* s, char* buf, size_t buf_size)
                       : f == EDIT_PASS ? s->passphrase
                       : f == EDIT_ZONE ? s->zone
                       : f == EDIT_NICK ? s->nickname
-                                       : "#";
+                      : f == EDIT_HEX  ? "#"
+                                       : "";  // EDIT_PLACE: the caller fills in the beacon's current position
     if (!edit_copy(buf, buf_size, src)) buf[0] = 0;
 }
 
@@ -59,13 +61,20 @@ edit_status_t edit_commit(edit_field_t f, const char* buf, settings_t* s, cpc_rg
         case EDIT_PASS:
             if (len < EDIT_PASS_MIN) return EDIT_TOO_SHORT;
             return edit_copy(s->passphrase, sizeof(s->passphrase), buf) ? EDIT_OK : EDIT_TOO_LONG;
-        case EDIT_ZONE: {
+        case EDIT_ZONE: {  // the beacon's own position (0.3.0: a grid label, or empty = not placed)
             char z[CPC_ZONE_LEN];
-            cpc_zone_set(z, buf);  // upper case, NUL-padded; len <= CPC_ZONE_LEN was checked above
-            if (!z[0]) return EDIT_EMPTY;
-            memcpy(s->zone, z, CPC_ZONE_LEN);
+            if (edit_parse_position(buf, z) != EDIT_OK) return EDIT_BAD_ZONE;
+            cpc_position_t p = {.version = s->pos_version};
+            memcpy(p.zone, s->zone, CPC_ZONE_LEN);
+            cpc_position_apply(&p, p.version, z);  // based on its own current version: always applies or unchanged
+            memcpy(s->zone, p.zone, CPC_ZONE_LEN);
             s->zone[CPC_ZONE_LEN] = 0;
+            s->pos_version        = p.version;
             return EDIT_OK;
+        }
+        case EDIT_PLACE: {  // checked here, carried out by the role code (not a setting)
+            char z[CPC_ZONE_LEN];
+            return edit_parse_position(buf, z);
         }
         case EDIT_NICK:  // may be empty: anonymous
             return edit_copy(s->nickname, sizeof(s->nickname), buf) ? EDIT_OK : EDIT_TOO_LONG;
@@ -83,7 +92,37 @@ const char* edit_status_text(edit_status_t st, edit_field_t f, char* out, size_t
         case EDIT_EMPTY: snprintf(out, out_size, "this cannot be empty"); break;
         case EDIT_TOO_SHORT: snprintf(out, out_size, "passphrase: at least %d characters", EDIT_PASS_MIN); break;
         case EDIT_BAD_COLOUR: snprintf(out, out_size, "not a colour: use #RRGGBB"); break;
+        case EDIT_BAD_ZONE: snprintf(out, out_size, "not a grid position: use e.g. D3 or AA12"); break;
         default: snprintf(out, out_size, "ok"); break;
     }
     return out;
+}
+
+// ---------------------------------------------------------------- beacon position (CPP 0.3.0)
+edit_status_t edit_parse_position(const char* buf, char zone[CPC_ZONE_LEN]) {
+    memset(zone, 0, CPC_ZONE_LEN);
+    if (!buf[0]) return EDIT_OK;  // empty: remove from the grid
+    if (!cpc_zone_label_valid(buf)) return EDIT_BAD_ZONE;
+    cpc_zone_set(zone, buf);  // upper case, NUL-padded
+    return EDIT_OK;
+}
+
+void settings_upgrade_v1(settings_t* s) {
+    s->zone[CPC_ZONE_LEN] = 0;
+    if (strcmp(s->zone, "D2") == 0) {
+        memset(s->zone, 0, sizeof(s->zone));  // the old default: not a real placement
+        s->pos_version = 0;
+    } else {
+        s->pos_version = s->zone[0] ? 1 : 0;
+    }
+}
+
+uint32_t edit_position_taken(const list_entry_t* list, int n, uint32_t own, const char zone[CPC_ZONE_LEN]) {
+    if (!cpc_zone_placed(zone)) return 0;  // "not placed" is never taken
+    for (int i = 0; i < n; i++) {
+        char z[CPC_ZONE_LEN];
+        cpc_zone_set(z, list[i].zone);
+        if (list[i].beacon_id != own && cpc_zone_eq(z, zone)) return list[i].beacon_id;
+    }
+    return 0;
 }

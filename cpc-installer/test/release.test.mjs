@@ -26,7 +26,7 @@ const rejects = async (fn, re, what) => {
 // ---------------------------------------------------------------- one version source
 const rel = json("release.json");
 ok(Object.keys(rel).sort().join() === "revision,version", "release.json has exactly version and revision");
-ok(rel.version === "0.2.2" && rel.revision === 1, "release CPP 0.2.2, revision 1 (pinned on purpose: changing it is a deliberate edit)");
+ok(rel.version === "0.3.0" && rel.revision === 1, "release CPP 0.3.0, revision 1 (pinned on purpose: changing it is a deliberate edit)");
 ok(RELEASE.version === rel.version && RELEASE.revision === rel.revision, "installer version.js = release.json");
 ok(json("cpc-installer/package.json").version === rel.version, "package.json = release.json");
 const meta = json("cpc-badge-app/metadata/metadata.json");
@@ -145,7 +145,7 @@ if (existsSync(fw)) {
     `file paths only /int/cpc and /sd/cpc (${[...new Set(paths)].join(", ")})`);
   ok(!/\bbsp_storage_format\s*\(|\bbsp_storage_mount_advanced\s*\(|format_if_mount_failed\s*=\s*true|\bunlink\s*\(\s*"\/sd/.test(code),
     "never formats storage, never mounts with auto-format, never deletes on the SD card");
-  ok(/store_export_snapshot/.test(code) && /MENU_EXPORT/.test(src), "SD export only through the explicit menu action");
+  ok(/store_export_snapshot/.test(code) && /MI_EXPORT/.test(src), "SD export only through the explicit menu action (menu entry MI_EXPORT, 0.3.0)");
 }
 
 // ---------------------------------------------------------------- published build against its manifest

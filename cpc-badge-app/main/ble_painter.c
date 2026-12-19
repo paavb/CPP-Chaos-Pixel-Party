@@ -24,7 +24,7 @@ static const char* TAG = "cpc-painter";
 static const ble_uuid128_t u_svc = CPC_UUID128(CPC_UUID_SERVICE), u_info = CPC_UUID128(CPC_UUID_INFO),
                            u_chal = CPC_UUID128(CPC_UUID_CHALLENGE), u_auth = CPC_UUID128(CPC_UUID_AUTH),
                            u_snap = CPC_UUID128(CPC_UUID_SNAPSHOT), u_event = CPC_UUID128(CPC_UUID_EVENT),
-                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY);
+                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY), u_pos = CPC_UUID128(CPC_UUID_POSITION);
 
 // ---- state shared with NimBLE callbacks ----
 static SemaphoreHandle_t op_sem, conn_sem;
@@ -32,7 +32,7 @@ static volatile int      op_status, conn_status;
 static uint8_t           op_buf[256];
 static uint16_t          op_len;
 static uint16_t          svc_start, svc_end;
-static uint16_t          h_info, h_chal, h_auth, h_snap, h_event, h_notify;
+static uint16_t          h_info, h_chal, h_auth, h_snap, h_event, h_notify, h_pos;  // h_pos: 0 on a 1.0 beacon
 static volatile bool     synced, scanning, connected;
 static volatile uint16_t conn_handle = BLE_HS_CONN_HANDLE_NONE;
 
@@ -50,6 +50,8 @@ static volatile bool  need_resync, need_auth;
 static uint32_t       auth_renew_ms;
 static bool           view_dirty;
 static cpc_canvas_t*  snap;  // snapshot being fetched (PSRAM)
+static bool           place_req;                  // a placement to send to the connected beacon (0.3.0)
+static char           place_zone[CPC_ZONE_LEN];
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
@@ -57,7 +59,11 @@ static void set_link(link_t l, bool authorized) {
     app_lock();
     app.link       = l;
     app.authorized = authorized;
-    if (l != LINK_CONNECTED) app.beacon_trusted = false;
+    if (l != LINK_CONNECTED) {
+        app.beacon_trusted  = false;
+        app.pobs.unplaced   = false;
+        app.place_supported = false;
+    }
     app_unlock();
 }
 
@@ -86,6 +92,7 @@ static int on_chr(uint16_t ch, const struct ble_gatt_error* err, const struct bl
         else if (ble_uuid_cmp(u, &u_snap.u) == 0) h_snap = chr->val_handle;
         else if (ble_uuid_cmp(u, &u_event.u) == 0) h_event = chr->val_handle;
         else if (ble_uuid_cmp(u, &u_notify.u) == 0) h_notify = chr->val_handle;
+        else if (ble_uuid_cmp(u, &u_pos.u) == 0) h_pos = chr->val_handle;
     } else {
         op_done(err->status == BLE_HS_EDONE ? 0 : err->status);
     }
@@ -147,6 +154,22 @@ static void handle_notify(const uint8_t* d, uint16_t len) {
                 app_message("beacon rejected a pixel (%d)", status);
             }
             break;
+        }
+    } else if (d[0] == CPC_N_POS && len == CPC_N_POS_LEN) {  // the beacon's answer to our placement (0.3.0)
+        cpc_pos_status_t st;
+        cpc_position_t   p;
+        if (cpc_pos_result_decode(d, len, &st, &p)) {
+            app.place = p;
+            char z[CPC_ZONE_LEN + 1];
+            cpc_zone_str(p.zone, z);
+            const char* where = z[0] ? z : "not placed";
+            switch (st) {
+                case CPC_POS_APPLIED: app_message("beacon placed: %s (it reconnects now)", where); break;
+                case CPC_POS_UNCHANGED: app_message("beacon was already there: %s", where); break;
+                case CPC_POS_STALE: app_message("someone placed it meanwhile: now %s. Check, then try again", where); break;
+                case CPC_POS_INVALID: app_message("the beacon refused that position"); break;
+                default: app_message("not allowed to place this beacon (%d)", st); break;
+            }
         }
     } else if (d[0] == CPC_N_PIXEL && len == CPC_N_PIXEL_LEN) {
         uint32_t seq = cpc_get32(d + 1);
@@ -339,12 +362,36 @@ static bool read_info(uint32_t* head_seq) {
     app_lock();
     memcpy(app.zone, op_buf + 8, CPC_ZONE_LEN);
     app.zone[CPC_ZONE_LEN] = 0;
+    app.pobs.unplaced      = !cpc_zone_placed(app.zone);  // 0.3.0: connected, but nothing to draw on yet
     app_unlock();
     *head_seq = cpc_get32(op_buf + 20);
     return true;
 }
 
+// The beacon's position (0.3.0); a 1.0 beacon has no POSITION characteristic: it cannot be placed from here.
+static void read_position(void) {
+    cpc_position_t p = {{0}, 0};
+    bool           ok = h_pos && gread(h_pos) == 0 && cpc_pos_info_decode(op_buf, op_len, &p);
+    app_lock();
+    app.place_supported = ok;
+    if (ok) {
+        app.place = p;
+    } else {
+        memcpy(app.place.zone, app.zone, CPC_ZONE_LEN);
+        app.place.version = 0;
+    }
+    app_unlock();
+}
+
 static bool fetch_snapshot(void) {
+    if (app.pobs.unplaced) {  // no canvas until the beacon is placed: show an empty one
+        app_lock();
+        cpc_canvas_init(&app.view, ZONE_W, ZONE_H, CPC_BACKGROUND);
+        need_resync = false;
+        view_dirty  = false;
+        app_unlock();
+        return true;
+    }
     for (int attempt = 0; attempt < 3; attempt++) {
         uint32_t head0, head1;
         if (!read_info(&head0)) return false;
@@ -384,7 +431,7 @@ static bool open_session(void) {
     svc_start = svc_end = 0;
     drain_op();
     if (ble_gattc_disc_svc_by_uuid(conn_handle, &u_svc.u, on_svc, NULL) != 0 || wait_op(4000) != 0) return false;
-    h_info = h_chal = h_auth = h_snap = h_event = h_notify = 0;
+    h_info = h_chal = h_auth = h_snap = h_event = h_notify = h_pos = 0;
     drain_op();
     if (ble_gattc_disc_all_chrs(conn_handle, svc_start, svc_end, on_chr, NULL) != 0 || wait_op(4000) != 0)
         return false;
@@ -398,10 +445,11 @@ static bool open_session(void) {
     // notifications on: the CCCD directly follows the value handle in NimBLE's GATT server (our beacon)
     uint8_t on[2] = {1, 0};
     if (gwrite(h_notify + 1, on, 2) != 0) return false;
+    read_position();
     // show the cached picture of this zone while the snapshot loads
     app_lock();
     uint32_t cached_seq;
-    if (store_load_view(app.venue_token, app.zone, &app.view, &cached_seq)) view_dirty = false;
+    if (!app.pobs.unplaced && store_load_view(app.venue_token, app.zone, &app.view, &cached_seq)) view_dirty = false;
     app_unlock();
     return fetch_snapshot();
 }
@@ -531,6 +579,19 @@ static void painter_task(void* arg) {
             continue;
         }
         send_pending();
+        bool place = false;
+        uint8_t pw[CPC_POS_WRITE_LEN];
+        app_lock();
+        if (place_req && app.authorized && app.place_supported) {
+            cpc_pos_write_t w = {.base_version = app.place.version, .device_id = app.device_id};
+            memcpy(w.zone, place_zone, CPC_ZONE_LEN);
+            cpc_pos_write_sign(&w, app.beacon_id, session_key);
+            cpc_pos_write_encode(&w, pw);
+            place = true;
+        }
+        place_req = false;
+        app_unlock();
+        if (place && gwrite(h_pos, pw, sizeof(pw)) != 0) app_message("could not send the position: try again");
         if (t - last_handover > 1000) {  // hand over only to a clearly better beacon (hysteresis in the core)
             last_handover = t;
             app_lock();
@@ -585,6 +646,11 @@ void painter_start(void) {
 
 void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
     app_lock();
+    if (app.authorized && app.pobs.unplaced) {
+        app_message("%s", painter_diag_hint(PD_UNPLACED));
+        app_unlock();
+        return;
+    }
     if (!app.authorized) {
         // say what is actually missing (Bluetooth, scanner, no beacon, refused, connecting...)
         painter_diag_t d = painter_diagnose(&app.bt, &app.pobs, now_ms());
@@ -613,6 +679,17 @@ void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
 
 void painter_resync(void) { need_resync = true; }
 
+bool painter_place(const char zone[CPC_ZONE_LEN]) {
+    app_lock();
+    bool ok = connected && app.authorized && app.place_supported;
+    if (ok) {
+        memcpy(place_zone, zone, CPC_ZONE_LEN);
+        place_req = true;
+    }
+    app_unlock();
+    return ok;
+}
+
 void painter_choose(uint32_t beacon_id) {
     app_lock();
     manual_choice = beacon_id;
@@ -637,19 +714,21 @@ void painter_tick(uint32_t now) {
     if (n && !connected) {
         const cpc_beacon_seen_t* b = l[0];
         if (app.set.select_mode == CPC_SELECT_MANUAL && !manual_choice)
-            snprintf(app.detect_hint, sizeof(app.detect_hint), "manual selection: choose it with F1 > Choose beacon");
+            snprintf(app.detect_hint, sizeof(app.detect_hint), "manual selection: Esc > Beacon > Choose beacon");
         else if (b->rssi_ema < sel.min_rssi)
             snprintf(app.detect_hint, sizeof(app.detect_hint), "signal too weak: %d dBm (needs %d)", (int)b->rssi_ema,
                      (int)sel.min_rssi);
         else if (now - b->first_seen_ms < sel.dwell_ms)
             snprintf(app.detect_hint, sizeof(app.detect_hint), "heard just now: connecting in a moment");
+        else if (!cpc_zone_placed(b->adv.zone))
+            snprintf(app.detect_hint, sizeof(app.detect_hint), "beacon not placed: Esc > Beacon > Choose beacon");
         else if (!(b->adv.flags & CPC_ADV_FLAG_OPEN))
             snprintf(app.detect_hint, sizeof(app.detect_hint), "beacon is not accepting painters");
     }
     static uint32_t last_hint;
     if (app.set.select_mode == CPC_SELECT_MANUAL && !manual_choice && !connected && now - last_hint > 5000) {
         last_hint = now;
-        app_message("manual mode: F1 > Choose beacon");
+        app_message("manual mode: Esc > Beacon > Choose beacon");
     }
     app_unlock();
 }

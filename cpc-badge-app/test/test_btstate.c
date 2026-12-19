@@ -258,6 +258,15 @@ static void test_painter_diagnosis(void) {
     o.authorized = true;
     CHECK(painter_diagnose(&bt, &o, now) == PD_READY);  // authorized wins over an old refusal
     CHECK(strcmp(painter_diag_label(PD_READY, &tone), "connected: draw!") == 0 && tone == BT_UI_OK);
+    // (0.3.0) connected to a beacon nobody has placed on the grid: not "draw!", and the hint says where to place it
+    o.unplaced = true;
+    CHECK(painter_diagnose(&bt, &o, now) == PD_UNPLACED);
+    CHECK(strstr(painter_diag_label(PD_UNPLACED, &tone), "not placed") && tone == BT_UI_BUSY);
+    CHECK(strstr(painter_diag_hint(PD_UNPLACED), "Position"));
+    o.authorized = false;  // still authorizing: that comes first
+    CHECK(painter_diagnose(&bt, &o, now) != PD_UNPLACED);
+    o.authorized = true;
+    o.unplaced   = false;
     // (0.2.1) the user is told what happens, in plain words, for each stage the brief names
     CHECK(strstr(painter_diag_label(PD_BEACON_DETECTED, NULL), "found"));
     CHECK(strstr(painter_diag_label(PD_CONNECTING, NULL), "selected") && strstr(painter_diag_label(PD_CONNECTING, NULL), "connecting"));
@@ -266,8 +275,8 @@ static void test_painter_diagnosis(void) {
     CHECK(strstr(painter_diag_label(PD_BT_UNAVAILABLE, NULL), "not available"));
     CHECK(strstr(painter_diag_hint(PD_BT_DISABLED), "press B"));
     // labels distinct
-    for (int a = PD_BT_UNAVAILABLE; a <= PD_READY; a++)
-        for (int b = a + 1; b <= PD_READY; b++) CHECK(strcmp(painter_diag_label(a, NULL), painter_diag_label(b, NULL)) != 0);
+    for (int a = PD_BT_UNAVAILABLE; a <= PD_UNPLACED; a++)
+        for (int b = a + 1; b <= PD_UNPLACED; b++) CHECK(strcmp(painter_diag_label(a, NULL), painter_diag_label(b, NULL)) != 0);
 }
 
 // ---------------------------------------------------------------- 0.2.1: the switch, from every context

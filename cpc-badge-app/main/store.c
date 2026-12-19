@@ -1,7 +1,9 @@
 // Settings (NVS) and artwork files (/int, the launcher's internal FAT partition "locfd").
 // Files are written to <name>.tmp and then renamed, so a power cut never leaves half a canvas.
 #include "store.h"
+#include "edit.h"
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,21 +20,37 @@ void settings_defaults(settings_t* s) {
     memset(s, 0, sizeof(*s));
     strcpy(s->venue_id, "home");
     strcpy(s->passphrase, "cpc-home-test");
-    strcpy(s->zone, "D2");
+    // no zone: a beacon is "not placed" until someone places it (0.3.0; it used to be "D2" for everyone)
     s->select_mode = CPC_SELECT_AUTO;
 }
+
+// Settings blob: one version byte, then settings_t. Version 1 (CPP up to 0.2.2) ends before pos_version; version 2
+// (0.3.0) is the whole struct. Version 1 is upgraded on load (edit.c settings_upgrade_v1) and saved as version 2
+// the next time anything is saved.
+#define SETTINGS_V1_LEN offsetof(settings_t, pos_version)
+#define SETTINGS_VERSION 2
 
 void settings_load(settings_t* s) {
     settings_defaults(s);
     nvs_handle_t h;
     if (nvs_open("cpc", NVS_READONLY, &h) != ESP_OK) return;
-    size_t len = sizeof(*s);
-    settings_t t;
-    // stored as one blob with a version byte in front
-    uint8_t buf[1 + sizeof(settings_t)];
-    len = sizeof(buf);
-    if (nvs_get_blob(h, "settings", buf, &len) == ESP_OK && len == sizeof(buf) && buf[0] == 1) {
-        memcpy(&t, buf + 1, sizeof(t));
+    static uint8_t buf[1 + sizeof(settings_t)];  // read once at start
+    size_t         len = sizeof(buf);
+    settings_t     t;
+    bool           ok  = false;
+    if (nvs_get_blob(h, "settings", buf, &len) == ESP_OK) {
+        if (buf[0] == SETTINGS_VERSION && len == sizeof(buf)) {
+            memcpy(&t, buf + 1, sizeof(t));
+            ok = true;
+        } else if (buf[0] == 1 && len == 1 + SETTINGS_V1_LEN) {
+            memset(&t, 0, sizeof(t));
+            memcpy(&t, buf + 1, SETTINGS_V1_LEN);
+            settings_upgrade_v1(&t);
+            ok = true;
+            ESP_LOGI(TAG, "settings of an earlier version upgraded (position: %s)", t.zone[0] ? t.zone : "not placed");
+        }
+    }
+    if (ok) {
         t.venue_id[sizeof(t.venue_id) - 1]     = 0;
         t.passphrase[sizeof(t.passphrase) - 1] = 0;
         t.zone[sizeof(t.zone) - 1]             = 0;
@@ -51,7 +69,7 @@ void settings_save(const settings_t* s) {
         return;
     }
     uint8_t buf[1 + sizeof(settings_t)];
-    buf[0] = 1;
+    buf[0] = SETTINGS_VERSION;
     memcpy(buf + 1, s, sizeof(*s));
     nvs_set_blob(h, "settings", buf, sizeof(buf));
     nvs_commit(h);

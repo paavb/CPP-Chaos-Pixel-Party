@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     strcpy(app.set.passphrase, "cpc-home-test");
     strcpy(app.set.zone, "D2");
     app.device_id = 0x5A17C0DE;
-    strcpy(app.version, "0.2.1 (revision 4)");
+    strcpy(app.version, "0.3.0 (revision 1)");
     app.now_ms = 754000;
     app.custom    = 0xFF8800;
 
@@ -92,6 +92,8 @@ int main(int argc, char** argv) {
                                  .addr = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66}, .c6_fw = "2.12.3"};
     app.pobs       = (painter_obs_t){.scan_active = true, .heard = 1, .best_rssi = -58, .connected = true, .authorized = true};
     app.beacon_id  = 0x1A2B3C4D;
+    app.place      = (cpc_position_t){{'D', '2', 0, 0}, 3};  // 0.3.0: the connected beacon's position
+    app.place_supported = true;
     app.cx         = 12;
     app.cy         = 12;
     app.sel        = 4;
@@ -100,12 +102,28 @@ int main(int argc, char** argv) {
     snprintf(path, sizeof(path), "%s/painter.ppm", dir);
     save(path);
 
-    app.menu_open = true;
-    app.menu_sel  = 2;
+    // the Esc menu (0.3.0): main page on Resume, the painter's Beacon page, Settings, Help
+    app.set.recent_count     = 1;
+    app.set.recent_custom[0] = 0xFF8800;
+    menu_open(&app.menu);
     view_draw(&app);
     snprintf(path, sizeof(path), "%s/menu.ppm", dir);
     save(path);
-    app.menu_open = false;
+    app.menu.page = MENU_PAGE_BEACON;
+    app.menu.sel  = 1;
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/menu_beacon.ppm", dir);
+    save(path);
+    app.menu.page = MENU_PAGE_SETTINGS;
+    app.menu.sel  = 0;
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/menu_settings.ppm", dir);
+    save(path);
+    menu_open_help(&app.menu);
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/help.ppm", dir);
+    save(path);
+    app.menu.open = false;
 
     app.edit = EDIT_HEX;
     strcpy(app.edit_buf, "#FF8800");
@@ -115,13 +133,22 @@ int main(int argc, char** argv) {
     app.edit = EDIT_NONE;
 
     app.list_open = true;
-    app_list_n    = 2;
+    app_list_n    = 3;
     app_list[0]   = (list_entry_t){0x1A2B3C4D, "D2", -58};
     app_list[1]   = (list_entry_t){0x99887766, "B3", -81};
+    app_list[2]   = (list_entry_t){0x55AA0042, "", -66};  // 0.3.0: a beacon nobody has placed yet
     view_draw(&app);
     snprintf(path, sizeof(path), "%s/list.ppm", dir);
     save(path);
     app.list_open = false;
+
+    // 0.3.0: placing the connected beacon (Esc > Beacon > Position)
+    app.edit = EDIT_PLACE;
+    strcpy(app.edit_buf, "D3");
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/place.ppm", dir);
+    save(path);
+    app.edit = EDIT_NONE;
 
     // painter diagnostics: Bluetooth screen while no beacon is heard, then a failed start
     app.pobs   = (painter_obs_t){.scan_active = true};
@@ -162,6 +189,15 @@ int main(int argc, char** argv) {
     view_draw(&app);
     snprintf(path, sizeof(path), "%s/beacon.ppm", dir);
     save(path);
+    screen_t was = app.screen;
+    app.screen   = SCREEN_CANVAS;
+    menu_open(&app.menu);
+    app.menu.page = MENU_PAGE_BEACON;
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/menu_beacon_role.ppm", dir);
+    save(path);
+    app.menu.open = false;
+    app.screen    = was;
     app.message[0] = 0;
     app.screen = SCREEN_BEACON;
     view_draw(&app);
@@ -178,6 +214,23 @@ int main(int argc, char** argv) {
     view_draw(&app);
     snprintf(path, sizeof(path), "%s/beacon_status_failed.ppm", dir);
     save(path);
+    // 0.3.0: a beacon that nobody has placed: status screen and menu
+    app.bt   = (bt_info_t){.power = BT_ON, .step = BTS_READY, .synced = true, .have_addr = true,
+                           .addr = {0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6}, .c6_fw = "2.12.3"};
+    app.bobs = (beacon_obs_t){.services_ok = true, .adv_active = true, .adv_checked_ms = app.now_ms - 300, .max_conns = 4};
+    app.zone[0]  = 0;
+    app.place    = (cpc_position_t){{0}, 0};
+    app.screen   = SCREEN_BEACON;
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/beacon_unplaced.ppm", dir);
+    save(path);
+    app.screen = SCREEN_CANVAS;
+    menu_open(&app.menu);
+    app.menu.page = MENU_PAGE_BEACON;
+    view_draw(&app);
+    snprintf(path, sizeof(path), "%s/menu_beacon_unplaced.ppm", dir);
+    save(path);
+    app.menu.open = false;
     printf("rendered to %s\n", dir);
     return 0;
 }

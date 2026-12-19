@@ -144,7 +144,7 @@ static void exit_to_launcher(void) {
 static void open_screen(screen_t s) {
     if (app.screen != SCREEN_BLUETOOTH && app.screen != SCREEN_BEACON) app.back_screen = app.screen;
     app.screen    = s;
-    app.menu_open = false;
+    app.menu.open = false;
 }
 
 // ---------------------------------------------------------------- actions
@@ -172,6 +172,37 @@ static void start_edit(edit_field_t f) {
     edit_begin(f, &app.set, app.edit_buf, sizeof(app.edit_buf));
 }
 
+// Placing a beacon from the menu (0.3.0): the beacon places itself; a painter asks the connected beacon, unless
+// another beacon it hears already holds that cell. Returns false to keep the editor open.
+static bool place_from_editor(void) {
+    char z[CPC_ZONE_LEN], where[CPC_ZONE_LEN + 1];
+    edit_parse_position(app.edit_buf, z);  // checked by edit_commit
+    cpc_zone_str(z, where);
+    if (app.role == ROLE_BEACON) {
+        switch (beacon_place(z)) {
+            case CPC_POS_APPLIED:
+                if (where[0]) app_message("moving this beacon to %s...", where);
+                else app_message("removing this beacon from the grid...");
+                break;
+            case CPC_POS_UNCHANGED: app_message("this beacon is already there"); break;
+            default: app_message("a change is still being carried out: try again in a moment"); return false;
+        }
+        return true;
+    }
+    uint32_t other = edit_position_taken(app_list, app_list_n, app.beacon_id, z);
+    if (other) {
+        app_message("%s already has beacon %08lX: choose another cell", where, (unsigned long)other);
+        return false;
+    }
+    if (!painter_place(z)) {
+        app_message("not connected to a beacon that can be placed");
+        return true;
+    }
+    if (where[0]) app_message("asking the beacon to move to %s...", where);
+    else app_message("asking the beacon to leave the grid...");
+    return true;
+}
+
 // Saves the editor's text. Invalid input keeps the editor open with a message; nothing is ever shortened.
 static void commit_edit(void) {
     char          msg[48];
@@ -180,6 +211,10 @@ static void commit_edit(void) {
     if (st != EDIT_OK) {
         app_message("%s", edit_status_text(st, app.edit, msg, sizeof(msg)));
         return;  // stay in the editor
+    }
+    if (app.edit == EDIT_PLACE) {
+        if (place_from_editor()) app.edit = EDIT_NONE;
+        return;  // not a setting: nothing to save here
     }
     if (app.edit == EDIT_HEX) {
         app.custom = c;
@@ -229,55 +264,68 @@ static void start_role(role_t r) {
     else painter_start();
 }
 
-static void menu_action(int item) {
+// Carries out a menu entry (the menu itself moved between pages already: menu.c).
+static void menu_action(menu_item_t item) {
     switch (item) {
-        case MENU_ERASE: app.erase_mode = !app.erase_mode; break;
-        case MENU_CHOOSE_BEACON:
-            if (app.role == ROLE_PAINTER) {
-                app.list_open = true;
-                app.list_sel  = 0;
-            } else {
-                app_message("only for painters");
-            }
+        case MI_CHOOSE_BEACON:
+            app.list_open = true;  // painter page only (menu.c)
+            app.list_sel  = 0;
             break;
-        case MENU_MODE:
+        case MI_MODE:
             app.set.select_mode = (uint8_t)((app.set.select_mode + 1) % 3);
             settings_save(&app.set);
             break;
-        case MENU_PREFER_THIS:
+        case MI_PREFER_THIS:
             if (app.role == ROLE_PAINTER && app.beacon_id) {
                 app.set.preferred_beacon = app.beacon_id;
                 settings_save(&app.set);
                 app_message("preferred beacon: %s", app.zone);
             }
             break;
-        case MENU_RESYNC:
+        case MI_RESYNC:
             if (app.role == ROLE_PAINTER) painter_resync();
             break;
-        case MENU_CLEAR_CUSTOM:
+        case MI_CLEAR_CUSTOM:
             app.set.recent_count = 0;
             settings_save(&app.set);
+            app_message("recent custom colours forgotten");
             break;
-        case MENU_BLUETOOTH: bt_switch(); break;  // F2: details
-        case MENU_STATUS:
-            if (app.role == ROLE_BEACON) open_screen(SCREEN_BEACON);
-            else open_screen(SCREEN_BLUETOOTH);  // the painter's status is on the Bluetooth screen
+        case MI_BLUETOOTH: bt_switch(); break;
+        case MI_BEACON_STATUS: open_screen(SCREEN_BEACON); break;
+        case MI_POSITION: {  // the editor opens with the current position; empty removes the beacon from the grid
+            char z[CPC_ZONE_LEN + 1];
+            start_edit(EDIT_PLACE);
+            cpc_zone_str(app.place.zone, z);
+            edit_copy(app.edit_buf, sizeof(app.edit_buf), z);
             break;
-        case MENU_EXPORT:
-            if (app.role != ROLE_BEACON) {
-                app_message("only the beacon keeps the saved drawing of its zone");
-            } else {
-                char            out[80];
-                export_result_t r = store_export_snapshot(app.venue_token, app.zone, out, sizeof(out));
-                static const char* why[] = {"", "no SD card found", "no saved drawing yet (saved every 10 s)",
-                                            "the saved drawing is damaged: not copied", "writing to the SD card failed"};
-                if (r == EXPORT_OK) app_message("saved drawing copied to %s", out);
-                else app_message("export: %s", why[r]);
-            }
+        }
+        case MI_DIAGNOSTICS: open_screen(SCREEN_BLUETOOTH); break;  // painter status lives there too
+        case MI_EXPORT: {
+            char            out[80];
+            export_result_t r = store_export_snapshot(app.venue_token, app.zone, out, sizeof(out));
+            static const char* why[] = {"", "no SD card found", "no saved drawing yet (saved every 10 s)",
+                                        "the saved drawing is damaged: not copied", "writing to the SD card failed"};
+            if (r == EXPORT_OK) app_message("saved drawing copied to %s", out);
+            else app_message("export: %s", why[r]);
             break;
-        case MENU_EXIT: exit_to_launcher(); break;
+        }
+        case MI_EXIT: exit_to_launcher(); break;
+        default: return;
     }
-    if (item != MENU_MODE && item != MENU_ERASE) app.menu_open = false;
+    if (!menu_item_stays_open(item)) app.menu.open = false;
+}
+
+// Esc menu keys: Up/Down, Enter or Space, Esc one step back, F1 straight back to the canvas.
+static void menu_keys(const ukey_t* k) {
+    menu_key_t mk;
+    if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_UP)) mk = MK_UP;
+    else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_DOWN)) mk = MK_DOWN;
+    else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_RETURN) || (!k->nav && k->ch == ' ')) mk = MK_ENTER;
+    else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_ESC) || is_nav(k, BSP_INPUT_NAVIGATION_KEY_BACKSPACE)) mk = MK_BACK;
+    else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F1)) mk = MK_CLOSE;
+    else return;
+    menu_ctx_t c = app_menu_ctx(&app);
+    menu_action(menu_key(&app.menu, &c, mk));
 }
 
 static void canvas_key(const ukey_t* k) {
@@ -285,11 +333,8 @@ static void canvas_key(const ukey_t* k) {
         edit_key(k);
         return;
     }
-    if (app.menu_open) {
-        if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_UP)) app.menu_sel = (app.menu_sel + MENU_COUNT - 1) % MENU_COUNT;
-        else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_DOWN)) app.menu_sel = (app.menu_sel + 1) % MENU_COUNT;
-        else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_RETURN) || (!k->nav && k->ch == ' ')) menu_action(app.menu_sel);
-        else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_ESC) || is_nav(k, BSP_INPUT_NAVIGATION_KEY_F1)) app.menu_open = false;
+    if (app.menu.open) {
+        menu_keys(k);
         return;
     }
     if (app.list_open) {
@@ -362,9 +407,11 @@ static void canvas_key(const ukey_t* k) {
         open_screen(SCREEN_BLUETOOTH);
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F3) && app.role == ROLE_BEACON) {
         open_screen(SCREEN_BEACON);
+    } else if (!k->nav && (k->ch == 'h' || k->ch == 'H' || k->ch == '?')) {
+        menu_open_help(&app.menu);
     } else if (is_nav(k, BSP_INPUT_NAVIGATION_KEY_F1) || is_nav(k, BSP_INPUT_NAVIGATION_KEY_ESC) ||
                (!k->nav && (k->ch == 'm' || k->ch == 'M'))) {
-        app.menu_open = true;
+        menu_open(&app.menu);  // always on Resume
     }
 }
 

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "cpc/cpc.h"
 #include "btstate.h"
+#include "menu.h"
 
 // Zone canvas and on-screen layout (720x720 panel). 40x36 cells of 18 px = 720x648: 90% of the screen.
 #define ZONE_W     40
@@ -34,13 +35,14 @@ typedef enum {
 typedef struct {
     char      venue_id[24];
     char      passphrase[48];
-    char      zone[CPC_ZONE_LEN + 1];  // beacon role
+    char      zone[CPC_ZONE_LEN + 1];  // beacon role: its grid position ("D3"); "" = not placed (CPP 0.3.0)
     char      nickname[16];            // optional, empty = anonymous (stored only for now)
     uint8_t   select_mode;             // cpc_select_mode_t
     uint32_t  preferred_beacon;
     cpc_rgb_t recent_custom[RECENT_CUSTOM];
     uint8_t   recent_count;
     uint8_t   last_role;
+    uint32_t  pos_version;             // beacon role: version of its position (cpc_position_t), 0.3.0 (settings v2)
 } settings_t;
 
 typedef struct {
@@ -54,7 +56,9 @@ typedef struct {
     uint32_t  sent_ms;  // 0 = not sent on the current link yet
 } pending_t;
 
-typedef enum { EDIT_NONE = 0, EDIT_VENUE, EDIT_PASS, EDIT_ZONE, EDIT_NICK, EDIT_HEX } edit_field_t;
+// EDIT_ZONE: the beacon's own position in Setup. EDIT_PLACE: placing a beacon from the menu (the connected beacon
+// for a painter, itself for a beacon); it is not a setting, the role code sends or applies it (0.3.0).
+typedef enum { EDIT_NONE = 0, EDIT_VENUE, EDIT_PASS, EDIT_ZONE, EDIT_NICK, EDIT_HEX, EDIT_PLACE } edit_field_t;
 
 typedef enum { SCREEN_ROLE = 0, SCREEN_SETUP, SCREEN_CANVAS, SCREEN_BLUETOOTH, SCREEN_BEACON } screen_t;
 
@@ -84,8 +88,10 @@ typedef struct {
     link_t   link;
     bool     authorized;
     bool     beacon_trusted;     // painter: beacon proved it knows the venue secret
-    char     zone[CPC_ZONE_LEN + 1];
+    char     zone[CPC_ZONE_LEN + 1];  // the zone on screen; "" while the beacon is not placed
     uint32_t beacon_id;          // painter: connected beacon; beacon: own id
+    cpc_position_t place;        // position of that beacon as last known (painter: read from it; beacon: its own)
+    bool     place_supported;    // painter: the connected beacon can be placed from here (protocol 1.1)
     int      rssi;
     int      painters;           // beacon: authorized connections
     uint32_t accepted, rejected; // counters for the status line
@@ -111,8 +117,7 @@ typedef struct {
     cpc_rgb_t    palette[CPC_PALETTE_SIZE];
     cpc_rgb_t    custom;
     bool         erase_mode;
-    bool         menu_open;
-    int          menu_sel;
+    menu_state_t menu;          // the Esc menu (menu.h, CPP 0.3.0)
     bool         list_open;     // manual beacon list
     int          list_sel;
     edit_field_t edit;          // text editor overlay
@@ -134,21 +139,10 @@ cpc_rgb_t app_selected_colour(const app_t* a);
 // Rendering (view.c, portable)
 void view_draw(const app_t* a);
 
-// Menu entries (view.c / ui.c agree on these)
-typedef enum {
-    MENU_ERASE = 0,
-    MENU_CHOOSE_BEACON,
-    MENU_MODE,
-    MENU_PREFER_THIS,
-    MENU_RESYNC,
-    MENU_CLEAR_CUSTOM,
-    MENU_BLUETOOTH,
-    MENU_STATUS,
-    MENU_EXPORT,
-    MENU_EXIT,
-    MENU_COUNT
-} menu_item_t;
-const char* view_menu_label(const app_t* a, int item, char* buf, int len);
+// The Esc menu (menu.h): what the app state means for the menu, and the text of an entry. Its right-hand
+// status (e.g. "D2  connected" next to Beacon) is written to status, or "" when there is none.
+menu_ctx_t  app_menu_ctx(const app_t* a);
+const char* view_menu_label(const app_t* a, menu_item_t item, char* buf, int len, char* status, int slen);
 
 // Setup entries
 typedef enum { SETUP_VENUE = 0, SETUP_PASS, SETUP_ZONE, SETUP_NICK, SETUP_MODE, SETUP_BACK, SETUP_COUNT } setup_item_t;

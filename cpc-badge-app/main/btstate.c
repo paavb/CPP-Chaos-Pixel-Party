@@ -222,7 +222,7 @@ painter_diag_t painter_diagnose(const bt_info_t* bt, const painter_obs_t* o, uin
     if (bt->power == BT_FAILED) return PD_BT_UNAVAILABLE;
     if (bt->power == BT_OFF || bt->power == BT_STOPPING) return PD_BT_DISABLED;
     if (bt->power != BT_ON || !bt->synced) return PD_BT_INITIALIZING;
-    if (o->connected && o->authorized) return PD_READY;
+    if (o->connected && o->authorized) return o->unplaced ? PD_UNPLACED : PD_READY;
     if (o->reject_ms && now - o->reject_ms <= PAINTER_REJECT_SHOW_MS) return PD_NOT_AUTHORIZED;
     if (o->connected) return PD_AUTHORIZING;
     if (o->connecting) return PD_CONNECTING;
@@ -247,6 +247,7 @@ const char* painter_diag_label(painter_diag_t d, bt_ui_t* tone) {
         case PD_CONNECTING: s = "beacon selected: connecting"; t = BT_UI_BUSY; break;
         case PD_AUTHORIZING: s = "connected: authorizing"; t = BT_UI_BUSY; break;
         case PD_READY: s = "connected: draw!"; t = BT_UI_OK; break;
+        case PD_UNPLACED: s = "connected: beacon not placed"; t = BT_UI_BUSY; break;
     }
     if (tone) *tone = t;
     return s;
@@ -265,6 +266,7 @@ const char* painter_diag_hint(painter_diag_t d) {
         case PD_CONNECTING: return "connecting to the beacon...";
         case PD_AUTHORIZING: return "authorizing with the beacon...";
         case PD_READY: return "";
+        case PD_UNPLACED: return "this beacon has no grid position yet: Esc > Beacon > Position";
     }
     return "";
 }
