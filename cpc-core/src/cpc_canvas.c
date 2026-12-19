@@ -14,6 +14,113 @@ void cpc_zone_str(const char z[CPC_ZONE_LEN], char out[CPC_ZONE_LEN + 1]) {
     out[CPC_ZONE_LEN] = 0;
 }
 
+// ---------------------------------------------------------------- beacon position (CPP 0.3.0)
+bool cpc_zone_label_valid(const char* s) {
+    if (!s) return false;
+    int i = 0, letters = 0, digits = 0;
+    while (isalpha((unsigned char)s[i]) && s[i] < 0x7F) {
+        if (++letters > 2) return false;
+        i++;
+    }
+    if (letters == 0 || s[i] == '0') return false;
+    while (isdigit((unsigned char)s[i])) {
+        if (++digits > 2) return false;
+        i++;
+    }
+    return digits > 0 && s[i] == 0 && i <= CPC_ZONE_LEN;
+}
+
+bool cpc_zone_placed(const char z[CPC_ZONE_LEN]) { return z[0] != 0; }
+
+static bool zone_is_label_or_empty(const char z[CPC_ZONE_LEN]) {
+    char s[CPC_ZONE_LEN + 1];
+    cpc_zone_str(z, s);
+    if (!s[0]) {  // removal: every byte zero
+        for (int i = 0; i < CPC_ZONE_LEN; i++)
+            if (z[i]) return false;
+        return true;
+    }
+    for (int i = (int)strlen(s); i < CPC_ZONE_LEN; i++)  // NUL padding after the label
+        if (z[i]) return false;
+    for (int i = 0; s[i]; i++)
+        if (islower((unsigned char)s[i])) return false;  // stored upper case only
+    return cpc_zone_label_valid(s);
+}
+
+cpc_pos_status_t cpc_position_apply(cpc_position_t* p, uint32_t base_version, const char new_zone[CPC_ZONE_LEN]) {
+    if (!zone_is_label_or_empty(new_zone)) return CPC_POS_INVALID;
+    if (cpc_zone_eq(p->zone, new_zone)) return CPC_POS_UNCHANGED;  // idempotent: repeats change nothing
+    if (base_version != p->version) return CPC_POS_STALE;          // someone placed it since: never overwrite
+    memcpy(p->zone, new_zone, CPC_ZONE_LEN);
+    if (p->version != UINT32_MAX) p->version++;
+    return CPC_POS_APPLIED;
+}
+
+void cpc_pos_info_encode(const cpc_position_t* p, uint8_t out[CPC_POS_INFO_LEN]) {
+    memcpy(out, p->zone, CPC_ZONE_LEN);
+    cpc_put32(out + 4, p->version);
+    out[8] = cpc_zone_placed(p->zone) ? 1 : 0;
+}
+
+bool cpc_pos_info_decode(const uint8_t* in, size_t len, cpc_position_t* p) {
+    if (!in || len != CPC_POS_INFO_LEN) return false;
+    memcpy(p->zone, in, CPC_ZONE_LEN);
+    p->version = cpc_get32(in + 4);
+    return ((in[8] & 1) != 0) == cpc_zone_placed(p->zone) && zone_is_label_or_empty(p->zone);
+}
+
+void cpc_pos_write_encode(const cpc_pos_write_t* w, uint8_t out[CPC_POS_WRITE_LEN]) {
+    cpc_put32(out, w->base_version);
+    memcpy(out + 4, w->zone, CPC_ZONE_LEN);
+    cpc_put32(out + 8, w->device_id);
+    memcpy(out + 12, w->mac, 8);
+}
+
+bool cpc_pos_write_decode(const uint8_t* in, size_t len, cpc_pos_write_t* w) {
+    if (!in || len != CPC_POS_WRITE_LEN) return false;
+    w->base_version = cpc_get32(in);
+    memcpy(w->zone, in + 4, CPC_ZONE_LEN);
+    w->device_id = cpc_get32(in + 8);
+    memcpy(w->mac, in + 12, 8);
+    return true;
+}
+
+static void pos_mac(const cpc_pos_write_t* w, uint32_t beacon_id, const uint8_t key[32], uint8_t out[8]) {
+    uint8_t m[9 + 4 + 12], full[32];
+    memcpy(m, "CPC-POS-1", 9);
+    cpc_put32(m + 9, beacon_id);
+    cpc_put32(m + 13, w->base_version);
+    memcpy(m + 17, w->zone, CPC_ZONE_LEN);
+    cpc_put32(m + 21, w->device_id);
+    cpc_hmac_sha256(key, 32, m, sizeof(m), full);
+    memcpy(out, full, 8);
+}
+
+void cpc_pos_write_sign(cpc_pos_write_t* w, uint32_t beacon_id, const uint8_t session_key[32]) {
+    pos_mac(w, beacon_id, session_key, w->mac);
+}
+
+bool cpc_pos_write_verify(const cpc_pos_write_t* w, uint32_t beacon_id, const uint8_t session_key[32]) {
+    uint8_t want[8];
+    pos_mac(w, beacon_id, session_key, want);
+    return cpc_ct_equal(want, w->mac, 8);
+}
+
+void cpc_pos_result_encode(cpc_pos_status_t st, const cpc_position_t* p, uint8_t out[CPC_N_POS_LEN]) {
+    out[0] = CPC_N_POS;
+    out[1] = (uint8_t)st;
+    memcpy(out + 2, p->zone, CPC_ZONE_LEN);
+    cpc_put32(out + 6, p->version);
+}
+
+bool cpc_pos_result_decode(const uint8_t* in, size_t len, cpc_pos_status_t* st, cpc_position_t* p) {
+    if (!in || len != CPC_N_POS_LEN || in[0] != CPC_N_POS || in[1] > CPC_POS_BAD_MAC) return false;
+    *st = (cpc_pos_status_t)in[1];
+    memcpy(p->zone, in + 2, CPC_ZONE_LEN);
+    p->version = cpc_get32(in + 6);
+    return zone_is_label_or_empty(p->zone);
+}
+
 // ---------------------------------------------------------------- canvas
 bool cpc_canvas_init(cpc_canvas_t* c, uint16_t w, uint16_t h, cpc_rgb_t fill) {
     if (w == 0 || h == 0 || w > CPC_MAX_W || h > CPC_MAX_H) return false;

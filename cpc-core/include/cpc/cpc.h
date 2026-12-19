@@ -16,7 +16,7 @@ extern "C" {
 
 // ---------------------------------------------------------------- protocol version
 #define CPC_PROTO_MAJOR 1
-#define CPC_PROTO_MINOR 0
+#define CPC_PROTO_MINOR 1  // 1.1 (CPP 0.3.0): beacon position (POSITION characteristic); 1.0 painters still work
 
 // ---------------------------------------------------------------- canvas
 #define CPC_MAX_W 64
@@ -202,6 +202,59 @@ uint32_t cpc_selector_choose(const cpc_selector_t* s, cpc_select_mode_t mode, ui
                              uint32_t current_id, uint32_t now_ms);
 const cpc_beacon_seen_t* cpc_selector_find(const cpc_selector_t* s, uint32_t beacon_id);
 int cpc_selector_list(const cpc_selector_t* s, const cpc_beacon_seen_t** out, int max);  // sorted by RSSI
+
+// ---------------------------------------------------------------- beacon position on the grid (CPP 0.3.0)
+// A beacon's zone ID is its cell on the venue grid: column letters, then row number ("A1", "D3", "AA12"). A beacon
+// that nobody has placed has an all-zero zone: it is "not placed", never "D2" by default.
+//
+// The beacon is the only authority for its own position. Every change raises the position version by one. A
+// change is applied only when it is based on the version the sender last saw (compare-and-set): an older or
+// concurrent placement is refused as STALE instead of overwriting a newer one. Asking for the position the beacon
+// already has is answered UNCHANGED, so a repeated or duplicated request never changes anything.
+typedef struct {
+    char     zone[CPC_ZONE_LEN];  // all zero: not placed
+    uint32_t version;             // 0: never placed; +1 for every change
+} cpc_position_t;
+
+typedef enum {
+    CPC_POS_APPLIED   = 0,
+    CPC_POS_UNCHANGED = 1,  // already at that position (also: a repeated request)
+    CPC_POS_STALE     = 2,  // based on an older version: refused, the current position is returned
+    CPC_POS_INVALID   = 3,  // not a grid label
+    CPC_POS_UNAUTH    = 4,  // sender not authorized (beacon side)
+    CPC_POS_BAD_MAC   = 5,  // signature wrong (beacon side)
+} cpc_pos_status_t;
+
+// "A1".."ZZ99": one or two letters A-Z (either case), then 1..99 without a leading zero. At most CPC_ZONE_LEN.
+bool             cpc_zone_label_valid(const char* s);
+bool             cpc_zone_placed(const char z[CPC_ZONE_LEN]);
+// new_zone: upper-case label NUL-padded, or all zero to remove the beacon from the grid.
+cpc_pos_status_t cpc_position_apply(cpc_position_t* p, uint32_t base_version, const char new_zone[CPC_ZONE_LEN]);
+
+// POSITION characteristic. Read (public, like INFO): zone(4) | version(4) | flags(1, bit0 placed).
+#define CPC_POS_INFO_LEN 9
+void cpc_pos_info_encode(const cpc_position_t* p, uint8_t out[CPC_POS_INFO_LEN]);
+bool cpc_pos_info_decode(const uint8_t* in, size_t len, cpc_position_t* p);
+
+// Write (authorized painter): base_version(4) | zone(4) | device_id(4) | mac(8), mac = HMAC-SHA256 with the
+// session key over "CPC-POS-1" | beacon_id | the first 12 bytes, truncated.
+#define CPC_POS_WRITE_LEN 20
+typedef struct {
+    uint32_t base_version;
+    char     zone[CPC_ZONE_LEN];
+    uint32_t device_id;
+    uint8_t  mac[8];
+} cpc_pos_write_t;
+void cpc_pos_write_encode(const cpc_pos_write_t* w, uint8_t out[CPC_POS_WRITE_LEN]);
+bool cpc_pos_write_decode(const uint8_t* in, size_t len, cpc_pos_write_t* w);
+void cpc_pos_write_sign(cpc_pos_write_t* w, uint32_t beacon_id, const uint8_t session_key[32]);
+bool cpc_pos_write_verify(const cpc_pos_write_t* w, uint32_t beacon_id, const uint8_t session_key[32]);
+
+// Answer to the writer (NOTIFY): 0x03 | status(1) | zone(4) | version(4): the position after the request.
+#define CPC_N_POS     0x03
+#define CPC_N_POS_LEN 10
+void cpc_pos_result_encode(cpc_pos_status_t st, const cpc_position_t* p, uint8_t out[CPC_N_POS_LEN]);
+bool cpc_pos_result_decode(const uint8_t* in, size_t len, cpc_pos_status_t* st, cpc_position_t* p);
 
 // ---------------------------------------------------------------- little-endian helpers
 static inline void     cpc_put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
