@@ -1,0 +1,54 @@
+# Builds and tests everything on GitHub: core tests, installer tests, the badge app (ESP-IDF v6.0.2 with the
+# WHY2025 PSRAM patch), and publishes the installer with the fresh build on GitHub Pages.
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: All desktop tests (core, installer, AppFS reference check, UI preview)
+        run: make test
+
+  badge:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the WHY2025 BSP and patch ESP-IDF (150 MHz PSRAM)
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          tools/get_deps.sh
+          third_party/why2025-tanmatsu/tools/patch_esp_idf.sh "$IDF_PATH"
+      - name: Build
+        shell: bash
+        run: tools/build_badge.sh
+      - name: Package for the installer
+        run: python3 tools/package_release.py --notes "Chaos Pixel Party $(python3 tools/release.py show | cut -d" " -f1), build ${GITHUB_SHA::7}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpc-why2025
+          path: |
+            cpc-badge-app/build/why2025/application.bin
+            cpc-installer/firmware/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: cpc-installer
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, badge]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

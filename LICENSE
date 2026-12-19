@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Paola
+Copyright (c) 2026 Chaos Pixel Party contributors (formerly Chaos Paint Canvas)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Third-party parts keep their own licences: cpc-installer/vendor/esptool-js (Apache-2.0),
+cpc-installer/js/{appfs,md5,zip}.js (MIT, sebastius/why2025-tanmatsu), cpc-badge-app/main/LICENSE.font.
