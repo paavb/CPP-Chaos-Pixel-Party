@@ -85,7 +85,12 @@ static void host_task(void* arg) {
 }
 
 // ---------------------------------------------------------------- platform calls for btstate.c
-static int p_radio_on(void) { return bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_APPLICATION); }
+// WHY2025: the BSP has no radio power switch (weak stub returns ESP_ERR_NOT_SUPPORTED); the C6 is always
+// powered and ESP-Hosted resets it via GPIO12. Same as why-fetch, which ignores this result.
+static int p_radio_on(void) {
+    esp_err_t e = bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_APPLICATION);
+    return e == ESP_ERR_NOT_SUPPORTED ? ESP_OK : e;
+}
 static int p_hosted_init(void) { return wifi_remote_initialize(); }
 static int p_hosted_link(void) { return esp_hosted_connect_to_slave(); }  // waits (bounded) for the C6
 static int p_ctrl_init(void) { return esp_hosted_bt_controller_init(); }  // fails until the link is reported up

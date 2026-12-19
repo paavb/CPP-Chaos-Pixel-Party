@@ -27,16 +27,17 @@ No server, no WiFi, no accounts: badges talk to each other directly.
 
 ## Status at a glance
 
-**Version 0.2.1, revision 4: test build — beacon crash fixed, Bluetooth switch (B) everywhere. Not yet built
-with ESP-IDF in the preparation workspace, not yet run on hardware, not released.** Details in
-`PROJECT_STATUS.md`, `docs/RELEASE_NOTES_0.2.1.md` and `HARDWARE_TEST_REPORT.md`.
+**Version 0.2.2, revision 1: Bluetooth start fixed on the WHY2025 badge (error 262), on top of 0.2.1 (beacon
+crash fixed, Bluetooth switch (B) everywhere). Built with ESP-IDF 6.0.2 and installed with the web flasher by the
+owner; the Bluetooth fix was confirmed on a physical WHY2025 badge (2026-12-19).** Details in `PROJECT_STATUS.md`,
+`docs/RELEASE_NOTES_0.2.2.md`, `docs/RELEASE_NOTES_0.2.1.md` and `HARDWARE_TEST_REPORT.md`.
 
 | | |
 | --- | --- |
 | Automatically tested (desktop) | core (608 checks, also under ASan/UBSan), persistence under the badge's 16 KB stack (5,048), badge editor (69), Bluetooth state machine and switch (387), web flasher (over 7,800 checks against a simulated badge), AppFS images read back with the launcher project's own reader, flasher pages in headless Chromium (56) |
-| Compiled | all badge sources against the real ESP-IDF 6.0.2 headers with a 2048-byte stack-frame limit (`make syntax`). The 0.2.1 firmware has **not** been built with ESP-IDF yet; 0.2.0 was, by the owner |
-| Tested on real hardware | CPC 0.1.0 installed and started on two badges; an earlier two-badge session where painter and beacon connected and exchanged drawings (owner's report); CPP 0.2.0 installed, beacon crashed with a saved zone (fixed in 0.2.1). See `HARDWARE_TEST_REPORT.md` |
-| Not yet tested | CPP 0.2.1 on a badge; Bluetooth switch on hardware; reconnection; SD export |
+| Compiled | all badge sources against the real ESP-IDF 6.0.2 headers with a 2048-byte stack-frame limit (`make syntax`). Full ESP-IDF builds by the owner: 0.2.0 rev 3, 0.2.1 rev 4, **0.2.2 rev 1** (962,512 bytes, SHA-256 `ba46107f…bdfba`) |
+| Tested on real hardware | CPC 0.1.0 installed and started on two badges; an earlier two-badge session where painter and beacon connected and exchanged drawings (owner's report); CPP 0.2.0 installed, beacon crashed with a saved zone (fixed in 0.2.1); 0.2.1 rev 4: Bluetooth failed with error 262; **0.2.2 rev 1: Bluetooth fix confirmed on the badge** (owner, 2026-12-19). See `HARDWARE_TEST_REPORT.md` |
+| Not yet recorded | the full two-badge checklist for 0.2.2 (`docs/TEST_PLAN.md` section 9); reconnection; SD export |
 | Experimental | everything Bluetooth between badges; the credential scheme (home tests only) |
 
 ## Supported hardware
@@ -52,6 +53,7 @@ Other Tanmatsu devices are not supported by this release.
 
 | Document | For |
 | --- | --- |
+| `docs/BUILD_RELEASE_AND_WEBFLASHER.md` | **start here for development:** versions and revisions, tools per platform, build, `make release`, web flasher, installation, safety rules, GitHub publication |
 | `INSTALLATION.md` | building the firmware and installing CPP on a badge |
 | `UPDATE_GUIDE.md` | updating from CPC 0.1.x or an earlier CPP, rollback |
 | `USER_MANUAL.md` | using the app: roles, keys, Bluetooth screen, troubleshooting |
@@ -65,6 +67,7 @@ Other Tanmatsu devices are not supported by this release.
 | `docs/GITHUB_RELEASE_PLAN.md` | how this repository and its releases are published |
 | `docs/DEVELOPMENT_HISTORY.md` | every version: what, why, files, tests, hardware tests, open points |
 | `docs/BLUETOOTH_ARCHITECTURE.md` | Bluetooth layers, the switch, why switching is safe |
+| `docs/RELEASE_NOTES_0.2.2.md` | 0.2.2: Bluetooth fix, build, install, rollback |
 | `docs/RELEASE_NOTES_0.2.1.md` | 0.2.1: changes, build, install, rollback |
 
 ## Quick start
@@ -73,13 +76,20 @@ Other Tanmatsu devices are not supported by this release.
 Pages address in Chrome or Edge, connect the badge with a USB-C data cable to its **side** port, and follow
 `INSTALLATION.md` from step 3.
 
-**Building it yourself** on Debian:
+**Building it yourself** (Linux or macOS; on Windows inside WSL2), from the project root:
 
 ```sh
-make test        # all desktop tests, no badge needed
-make release     # needs ESP-IDF v6.0.2 + the WHY2025 patch, see INSTALLATION.md
-python3 -m http.server -d cpc-installer 8000    # then open http://localhost:8000 in Chrome or Edge
+. ~/esp/esp-idf-v6.0.2/export.sh                 # ESP-IDF v6.0.2 with the WHY2025 patch (only for make release)
+make test                                        # all desktop tests, no badge needed
+make release                                     # build + checks -> cpc-installer/firmware/
+python3 -m http.server -d cpc-installer 8000     # then open http://localhost:8000 in Chrome or Edge
 ```
+
+Full procedure, per platform: `docs/BUILD_RELEASE_AND_WEBFLASHER.md`.
+
+> **Never use `idf.py flash`** for CPP. Install only with the web flasher (AppFS). Never change the bootloader,
+> partition table, launcher, NVS/WiFi settings, the ESP32-C6 firmware or `/int` user files, and never overwrite
+> an earlier release.
 
 ## How the web flasher works (short)
 

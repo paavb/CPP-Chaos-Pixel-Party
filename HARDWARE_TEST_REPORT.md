@@ -7,8 +7,22 @@
 This report separates five kinds of evidence. Only "tested on real hardware" says anything about a badge, and only
 for what is listed there. The detailed evidence log from the CPC phase stays in `HARDWARE_COMPATIBILITY.md`.
 
-Status for **CPP 0.2.1, revision 4 (test build)**, 2026-12-18. The 0.2.0 sections below are kept as they were
-written, with the owner's 0.2.0 build and hardware observation added.
+Status for **CPP 0.2.2, revision 1**, 2026-12-19. The 0.2.1 and 0.2.0 sections below are kept as they were
+written, with later builds and hardware observations added.
+
+## CPP 0.2.2, revision 1 — summary
+
+| Kind | Status |
+| --- | --- |
+| Host tests (`make test`) | release copies in step (`tools/release.py check`: 0.2.2 / 1); the suite was run on this tree before `make release` (its outputs predate the build); counts not recorded here |
+| ESP-IDF build | **done** by the owner, Debian, ESP-IDF 6.0.2 (patched), 2026-12-19 |
+| Installer | installed with the web flasher (AppFS only) |
+| Hardware test | **Bluetooth fix confirmed on a physical WHY2025 badge** (owner, 2026-12-19); `docs/TEST_PLAN.md` section 9 on two badges: to be recorded |
+
+| Build | SHA-256 | MD5 | Size | Built by / where |
+| --- | --- | --- | --- | --- |
+| CPP 0.2.2 rev 1 | `ba46107fea331bf2dcdb6d9ff854511ce87524f38997fa8d9e557ba349bbdfba` | `4da4b46966780a0a23315cd22aff5cb5` | 962,512 bytes | owner, Debian, ESP-IDF 6.0.2 (patched), 2026-12-19; kept in `dist/cpp-0.2.2-rev1/` |
+| CPP 0.2.1 rev 4 | `34768a1fec8052ac413f51b9dcf070aed62b1f06340619cfab1cc56f986334d4` | `299493e855758211372344c9334b347c` | 962,496 bytes | owner, 2026-12-19; kept in `dist/cpp-0.2.1-rev4/` |
 
 ## CPP 0.2.1, revision 4 — summary
 
@@ -80,6 +94,8 @@ All by the owner, with two WHY2025 badges.
 | 2026-12-15 | CPC 0.1.0 | ESP-IDF build, install with the web flasher into AppFS, start | built, installed, started on two badges |
 | 2026-12-15 | CPC 0.1.0 | Bluetooth | painter badge reached *scanning* (the BLE stack came up); beacon badge showed a blue screen; no link between the badges. This led to the 0.1.1 diagnostics |
 | not recorded | not recorded | two badges working together | **owner's report:** Painter and Beacon found each other, connected and exchanged drawings almost immediately. Version, date and circumstances were not written down |
+| 2026-12-19 | CPP 0.2.1 rev 4 | press B (Bluetooth on) | **Bluetooth error**: `radio power (ESP32-C6) failed (262)` (owner's serial log). Fixed in 0.2.2 |
+| 2026-12-19 | CPP 0.2.2 rev 1 | install with the web flasher, Bluetooth on | **Bluetooth fix works** (owner's report) |
 | 2026-12-18 | CPP 0.2.0 | choose Beacon | **blue screen almost at once** (owner's report). Cause found in the source and fixed in 0.2.1: stack overflow in `cpc_authority_load()` when a saved zone exists (`docs/DEVELOPMENT_HISTORY.md`). No serial log of this crash yet |
 
 **What this does and does not show.** A successful session between two badges shows that the core path (beacon

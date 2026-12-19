@@ -1,7 +1,12 @@
-# GitHub publication plan – CPP 0.2.0
+# GitHub publication plan
 
-Status: **prepared locally. No remote created, nothing pushed, nothing published.** Every step below waits for the
-owner's approval.
+Status 2026-12-19: **no remote configured, nothing pushed, nothing published.** The first publication will be
+**CPP 0.2.2 revision 1** (Bluetooth fix confirmed on the badge). The exact, current commands for 0.2.2 are in
+`docs/BUILD_RELEASE_AND_WEBFLASHER.md` section 7; the plan below was written for 0.2.0 and is kept for its checks
+and rules. Every step waits for the owner's approval.
+
+Local Git state (2026-12-19): branch `dev/0.2.1` at `f13ca0f`; `main` at `d2d570a`; tags `cpc-v0.1.1`,
+`cpp-v0.2.0-build`; the 0.2.2 changes are not committed yet.
 
 ## Repository
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## CPP 0.2.2 (revision 1) — Bluetooth fix, prepared 2026-12-19
+
+**Built by the owner with `make release` (ESP-IDF 6.0.2, 2026-12-19), installed with the web flasher; Bluetooth
+fix confirmed on a physical WHY2025 badge (owner, 2026-12-19).** `cpc-why2025.bin`: 962,512 bytes, SHA-256
+`ba46107fea331bf2dcdb6d9ff854511ce87524f38997fa8d9e557ba349bbdfba`, MD5 `4da4b46966780a0a23315cd22aff5cb5`; kept
+in `dist/cpp-0.2.2-rev1/`. Notes: `docs/RELEASE_NOTES_0.2.2.md`.
+
+- **Bluetooth starts again on the WHY2025 badge.** Every start failed at once with *radio power (ESP32-C6) failed
+  (262)*. 262 is `ESP_ERR_NOT_SUPPORTED`: the WHY2025 BSP has no radio power switch, so
+  `bsp_power_set_radio_state()` is the BSP's weak stub, and since 0.1.1 the Bluetooth sequence treated that as
+  fatal. The C6 is always powered on this badge and ESP-Hosted resets it itself (GPIO12), so `p_radio_on()`
+  (`cpc-badge-app/main/ble_common.c`) now accepts `ESP_ERR_NOT_SUPPORTED`; every other error still stops the
+  start. Same behaviour as the WHY2025 reference app `why-fetch`. ESP-Hosted, the C6 and NimBLE were never reached
+  before this fix.
+- Nothing else changed in the firmware: the 0.2.1 beacon/persistence fix and all features are unchanged. The SDIO
+  clock stays at 20000 kHz for this build (owner's test setting in `sdkconfig_why2025`).
+- Revision restarts at 1 for 0.2.2 (owner's decision): the web flasher shows the install over 0.2.1 rev 4 as a
+  downgrade (4 → 1); that note is expected. The 0.2.1 rev 4 release files are kept in `dist/cpp-0.2.1-rev4/`.
+- Version pins in the release tests set to 0.2.2 / 1.
+- Documentation: new central guide `docs/BUILD_RELEASE_AND_WEBFLASHER.md` (versions and revisions, tools per
+  platform, build and release, web flasher, installation, safety rules, GitHub publication); revision rule in
+  `docs/RELEASING.md` updated (restarts per version); README, status, release notes, update guide, test report.
+
 ## CPP 0.2.1 (revision 4) — test build, prepared 2026-12-18
 
 **Not released: not yet built with ESP-IDF in the preparation workspace and not yet run on a badge.**

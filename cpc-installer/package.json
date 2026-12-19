@@ -1,6 +1,6 @@
 {
   "name": "cpc-installer",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Chaos Pixel Party (CPP) web flasher for the WHY2025 badge (static site, no build step)",
   "type": "module",

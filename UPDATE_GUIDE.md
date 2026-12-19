@@ -1,5 +1,21 @@
 # Updating Chaos Pixel Party (CPP)
 
+## From CPP 0.2.1 to 0.2.2
+
+0.2.2 fixes the Bluetooth start on the WHY2025 badge (error 262) (`docs/RELEASE_NOTES_0.2.2.md`). Settings,
+drawings, protocol and the app's identity are unchanged.
+
+1. Serve the 0.2.2 flasher from the project root: `python3 -m http.server -d cpc-installer 8000`, open
+   <http://localhost:8000> in Chrome or Edge.
+2. *Use the published build* → *Install or update CPP*. The confirmation must say **update**, version 0.2.1 →
+   **0.2.2**, revision 4 → **1** with a downgrade note (expected: the revision restarts per version,
+   `docs/RELEASING.md`), your other apps listed as staying, regions inside 0x420000–0xC1FFFF.
+3. The start screen shows `CPP 0.2.2 (revision 1)`. Press **B**: Bluetooth must reach **ON**.
+4. Run `docs/TEST_PLAN.md` section 9.
+
+**Rollback to 0.2.1 rev 4:** files in `dist/cpp-0.2.1-rev4/`; serve them from a separate flasher copy
+(`docs/BUILD_RELEASE_AND_WEBFLASHER.md` section 6). 0.2.1 has the Bluetooth error 262.
+
 ## From CPP 0.2.0 to 0.2.1 (test build)
 
 0.2.1 fixes the beacon crash and adds the Bluetooth switch (`docs/RELEASE_NOTES_0.2.1.md`). Settings, drawings,

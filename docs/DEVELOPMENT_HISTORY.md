@@ -14,6 +14,44 @@ tests** (flasher against a simulated badge), **hardware tests** (on a physical W
 
 ---
 
+## CPP 0.2.2, revision 1 — Bluetooth start fix (prepared 2026-12-19)
+
+**Status: built by the owner (ESP-IDF 6.0.2, 962,512 bytes, SHA-256 `ba46107f…bdfba`, MD5 `4da4b469…5cb5`),
+installed with the web flasher; Bluetooth fix confirmed on a physical badge (owner, 2026-12-19). Files kept in
+`dist/cpp-0.2.2-rev1/`.**
+
+Why: the owner built and installed 0.2.1 rev 4. Every Bluetooth start ended in `Starting` → `Error`, serial log
+`cpc-ble: radio power (ESP32-C6) failed (262)`.
+
+Cause (traced in the source, not guessed):
+
+- 262 = 0x106 = `ESP_ERR_NOT_SUPPORTED`, returned by step 1 of `bt_bringup()` (`btstate.c`), `p_radio_on()` →
+  `bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_APPLICATION)`.
+- The WHY2025 BSP target (`targets/why2025/badge_bsp_power.c`) does not implement that function, so the weak stub
+  in `stub/badge_bsp_power.c` is linked (`nm application.elf`: `W bsp_power_set_radio_state`); it always returns
+  `ESP_ERR_NOT_SUPPORTED`. The Tanmatsu powers its C6 through the coprocessor; the WHY2025 has no such switch, the
+  C6 is always powered and ESP-Hosted resets it through GPIO12 (`tanmatsu-wifi`'s P4 path calls no radio state).
+- The WHY2025 reference app `why-fetch` (`net.c`, sebastius/why2025-tanmatsu `aa9f1bd`) calls the same function
+  and ignores its result. CPC 0.1.0 also went on after it and reached *scanning* on the painter badge; 0.1.1 made
+  every step's result decide, which broke Bluetooth on this badge from 0.1.1 on (first seen with 0.2.1 rev 4).
+- ESP-Hosted, the SDIO link, the C6 and NimBLE were never reached; the SDIO clock (20000 kHz) is not involved.
+
+Change: `p_radio_on()` returns `ESP_OK` for `ESP_ERR_NOT_SUPPORTED`, every other result unchanged. One function in
+`cpc-badge-app/main/ble_common.c`. Version 0.2.2, revision 1 (owner's decision: the revision restarts, the flasher
+shows the install over 0.2.1 rev 4 as a downgrade). `release.json` and its generated copies, version pins in
+`tools/test_release.py` and `cpc-installer/test/release.test.mjs`, changelog, release notes, README, status.
+
+Kept: the 0.2.1 rev 4 release files in `dist/cpp-0.2.1-rev4/` (bin SHA-256 `34768a1f…34d4`, MD5
+`299493e8…347c`, 962,496 bytes) before `make release` replaces `cpc-installer/firmware/`.
+
+Hardware test: Bluetooth fix confirmed on a physical WHY2025 badge (owner, 2026-12-19). `docs/TEST_PLAN.md`
+section 9 on two badges: to be recorded.
+
+Documentation (same release): `docs/BUILD_RELEASE_AND_WEBFLASHER.md`, revision rule in `docs/RELEASING.md`
+(restarts per version).
+
+---
+
 ## CPP 0.2.1, revision 4 — test build (prepared 2026-12-18)
 
 **Status: test build source. Not built with ESP-IDF here, not run on a badge, not released.**
