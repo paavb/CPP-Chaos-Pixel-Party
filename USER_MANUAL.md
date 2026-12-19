@@ -56,6 +56,7 @@ venue, beacon position and selection mode, and the **Bluetooth switch** (`Blueto
 | `B` | **Bluetooth on / off** |
 | Esc, F1 (yellow cross), `M` | menu (below) |
 | `H`, `?` | help: all keys and the version |
+| Fn + R | automatic screen rotation on/off (for all apps, as in the launcher) |
 | F2 (triangle) | Bluetooth details |
 | F3 (square), beacon only | Beacon Status screen |
 

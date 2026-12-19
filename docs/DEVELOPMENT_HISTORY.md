@@ -44,6 +44,17 @@ Four main entries (Resume, Beacon, Settings, Help & About), opening on Resume; p
 Esc one step back, F1 to the canvas (the proposal's defaults; the owner did not choose). Exit sits under Settings.
 Help (`H`, `?`): every canvas key and the version. Position joined the Beacon page (at most five entries there).
 
+### Screen orientation (owner: "the application is tilted")
+
+Cause: the WHY2025 panel is mounted a quarter turn; `bsp_display_get_default_rotation()` returns 90 and CPP blitted its
+upright picture unturned. The pinned BSP (why2025-tanmatsu `aa9f1bd`) has automatic rotation
+(`badge_bsp_rotation.c`: BMI270, half a second stable, 30-degree margin, ignored when flat; Fn + R and an NVS setting
+for all apps) and the launcher uses it by turning its frame with the PPA (`main/common/display.c`). CPP does the same
+in `gfx_badge.c`: `bsp_display_set_auto_rotation(true)` at start, and every frame the picture is turned by
+`bsp_display_get_rotation()` (counter-clockwise quarters onto the panel) with a PPA SRM client into a second 720 x 720
+buffer (1 MB PSRAM). Without memory or PPA it falls back to the old, unturned output. `esp_driver_ppa` added to the
+component's requirements. Keys are not remapped. Not tested on the badge.
+
 ### Files
 
 `cpc-core`: `cpc.h`, `cpc_canvas.c` (labels, positions, codecs), `tests/test_core.c`. Badge app: `menu.c`, `menu.h`

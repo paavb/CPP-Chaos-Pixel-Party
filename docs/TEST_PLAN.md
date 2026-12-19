@@ -191,7 +191,16 @@ possible. Note pass/fail per item in `HARDWARE_TEST_REPORT.md`; nothing here has
   meanwhile: now …"; A shows the winner. Neither older value comes back.
 - [ ] 18. With two beacons (A on D3, a second one on E4): B refuses to place A on `E4` ("E4 already has beacon …").
 
-### 10e. Nothing else changed
+### 10e. Screen orientation
+
+- [ ] 19a. Start CPP with the badge held normally: start screen, canvas and menu are upright (0.2.2 showed them tilted).
+- [ ] 19b. Turn the badge a quarter, half and three quarters: after about half a second the picture turns along and
+  stays upright; lying flat it keeps the last orientation.
+- [ ] 19c. Fn + R (short beep): automatic rotation off: the picture goes back to upright for the badge held normally and
+  no longer turns; Fn + R again: on. The launcher shows the same setting afterwards.
+- [ ] 19d. Drawing, menus and the beacon list work in every orientation; note how the arrow keys feel when turned.
+
+### 10f. Nothing else changed
 
 - [ ] 19. Painter: drawing, colours, eraser, pen, custom colours as in 0.2.2; *connected: draw!* on a placed beacon.
 - [ ] 20. Manual and preferred selection, *Resync canvas*, Bluetooth on/off (B and Settings), F2/F3, help (H), export

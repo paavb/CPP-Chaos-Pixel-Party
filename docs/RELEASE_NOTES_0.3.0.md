@@ -25,6 +25,14 @@
 - When a beacon moves, it saves the drawing of its old cell, shows the drawing of the new cell and its painters
   reconnect.
 
+### Screen the right way up
+
+- The picture was shown tilted a quarter turn (the WHY2025 panel is mounted turned; CPP up to 0.2.2 ignored that).
+  CPP now turns its picture onto the panel and follows the badge's orientation with the accelerometer
+  (**automatic rotation**, the BSP's own, as in the Tanmatsu launcher). **Fn + R** switches automatic rotation off or on
+  for all apps (also in the launcher's Settings); off, the picture is upright for the badge held normally. The arrow
+  keys are not turned along (same as the launcher).
+
 ### Menu and help
 
 - **A smaller Esc menu**: Resume, Beacon, Settings, Help & About (was one list of ten). Esc opens it on Resume; Esc goes
@@ -88,6 +96,7 @@ Keep the 0.2.2 rev 1 build first (`dist/cpp-0.2.2-rev1/`, already there). Never 
 
 ## Known limits
 
+- With the badge turned, the arrow keys still move in the badge's own directions (the BSP does not remap keys).
 - Two beacons on one cell are not prevented between beacons; a painter refuses it, a beacon placed on its own badge
   is not checked.
 - Any authorized painter of the venue can move or remove a beacon.

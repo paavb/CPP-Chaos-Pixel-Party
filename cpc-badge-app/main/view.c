@@ -214,6 +214,7 @@ static void draw_help(const app_t* a) {
         {"F3", "beacon status (beacon only)"},
         {"Esc  F1  M", "menu"},
         {"H  ?", "this help"},
+        {"Fn + R", "automatic screen rotation on/off (all apps)"},
     };
     int w = 640, h = 610, x = (GFX_W - w) / 2, y = 50;
     panel(x, y, w, h, "Help");

@@ -26,6 +26,11 @@ Changed:
 
 Fixed:
 - A beacon nobody configured claimed cell D2 (`settings_defaults()`).
+- **The picture was tilted**: the WHY2025 panel is mounted a quarter turn (BSP default rotation 90) and CPP sent its
+  picture unturned. CPP now turns it with the PPA by `bsp_display_get_rotation()` and switches on the BSP's
+  **automatic rotation** (BMI270 accelerometer), like the Tanmatsu launcher: the picture stays upright however the
+  badge is held. Fn + R (any app) or the launcher's Settings switch automatic rotation off for all apps; then the
+  picture is upright for the badge held normally. Keys are not remapped (as in the launcher).
 
 Tests: core 695 checks (positions, a two-painter BLE simulation through the real wire formats), editor 108, Bluetooth
 state 402, menu 746 (all also under ASan/UBSan); everything else unchanged and green; `make syntax` 14/14 against
