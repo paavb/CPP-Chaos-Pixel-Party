@@ -14,6 +14,56 @@ tests** (flasher against a simulated badge), **hardware tests** (on a physical W
 
 ---
 
+## CPP 0.3.0, revision 1 — beacons on the grid, simpler menu and help (prepared 2026-12-19)
+
+**Status: source ready and desktop-tested; not yet built with ESP-IDF, not yet on a badge.**
+
+### Beacon positions (owner's brief "CPC Badge 0.3.0")
+
+Found in the code before changing anything:
+
+- The grid position of a beacon *is* its zone ID, already advertised (manufacturer data) and in INFO; the beacon is
+  the authority for that zone's canvas (`/int/cpc/<venue>_<zone>.bin`).
+- `D2` came from `settings_defaults()` (`store.c`): every unconfigured beacon claimed D2.
+- No "not placed" state, no way to place a beacon from another badge, no check of the label, no conflict rule.
+
+Design (`docs/BEACON_POSITIONING.md`): reuse the zone as the position and the advertisement as the way to share it;
+all-zero zone = not placed (advertised with the open flag off); new POSITION characteristic `5c1d0008` (read: zone and
+position version; write: signed request from an authorized painter) and POS notification, BLE protocol 1.1; position
+version with compare-and-set on the beacon (`cpc_position_apply`); on a change the beacon saves its old canvas, loads
+the new zone's canvas and reconnects its painters (`switch_zone`). Settings blob version 2 (adds `pos_version`);
+0.2.x settings upgraded with `D2` → not placed (`settings_upgrade_v1`).
+
+Bug found in review before any test on hardware: the first version of `persist()` decided by the *new* position
+whether to save the canvas, so removing a beacon from the grid would have skipped saving its old drawing. It now
+decides by the canvas in use (`auth->zone`).
+
+### Menu and help
+
+Four main entries (Resume, Beacon, Settings, Help & About), opening on Resume; pages show only what can do something;
+Esc one step back, F1 to the canvas (the proposal's defaults; the owner did not choose). Exit sits under Settings.
+Help (`H`, `?`): every canvas key and the version. Position joined the Beacon page (at most five entries there).
+
+### Files
+
+`cpc-core`: `cpc.h`, `cpc_canvas.c` (labels, positions, codecs), `tests/test_core.c`. Badge app: `menu.c`, `menu.h`
+(new), `main.c`, `view.c`, `edit.c`/`edit.h` (position input, settings upgrade, duplicate cell), `store.c` (settings v2),
+`ble_beacon.c`, `ble_painter.c`, `ble.h`, `btstate.c`/`btstate.h` (*connected: beacon not placed*), `app.h`,
+`CMakeLists.txt`; tests `test_menu.c` (new), `test_edit.c`, `test_btstate.c`; `tools/preview.c`; installer release test
+(`MI_EXPORT`); `release.json` 0.3.0 / 1 and its copies; docs and screenshots.
+
+### Tests
+
+Desktop (`make test`): all green; core 695 (+ ASan/UBSan), including `test_position_sync` (two painters, one beacon,
+real wire formats: place, learn, move, stale retry, duplicate, replay on another link, other beacon, concurrent
+requests, restart, removal); editor 108; Bluetooth state 402; menu 746. `make syntax`: 14/14. Not tested: the ESP-IDF
+build, NimBLE behaviour on the badge, anything with two physical badges.
+
+Version: 0.3.0 (new compatible features, MINOR), revision 1 (restarts per version). Git tags at the time: `v0.2.2` (last
+release), so 0.3.0 is the next MINOR version.
+
+---
+
 ## CPP 0.2.2, revision 1 — Bluetooth start fix (prepared 2026-12-19)
 
 **Status: built by the owner (ESP-IDF 6.0.2, 962,512 bytes, SHA-256 `ba46107f…bdfba`, MD5 `4da4b469…5cb5`),

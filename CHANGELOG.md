@@ -1,5 +1,36 @@
 # Changelog
 
+## CPP 0.3.0 (revision 1) — beacons on the grid, simpler menu, help; prepared 2026-12-19
+
+**Source ready and desktop-tested; not yet built with ESP-IDF and not yet run on a badge.** Notes:
+`docs/RELEASE_NOTES_0.3.0.md`. Design: `docs/BEACON_POSITIONING.md`.
+
+New:
+- **Beacon positions on the grid**: place a beacon on a cell (`A1`, `D3`, `D2`, `AA12`), move it, remove it; on the
+  beacon itself or from a connected painter (Esc → Beacon → Position). Grid labels are checked.
+- **"Not placed"** as a state of its own: a new beacon no longer says `D2`. Not placed = no drawing kept, no pixels
+  accepted, skipped by automatic selection, shown as such everywhere.
+- **Shared positions**: the existing advertisement carries the position; new POSITION characteristic `5c1d0008` and
+  POS notification (BLE protocol 1.1; 1.0 badges still work together with it). Position and version saved in NVS.
+- **Conflicts**: position version with compare-and-set on the beacon; stale requests refused with the current
+  position, repeats change nothing, requests signed with the session key and bound to the beacon.
+- **Esc menu with four entries** (Resume, Beacon, Settings, Help & About), opens on Resume; Esc one step back, F1 to
+  the canvas; only entries that can do something. **Help** (`H` / `?`): all keys and the version.
+
+Changed:
+- Settings blob version 2 (adds the position version). 0.2.x settings are upgraded: zone `D2` becomes not placed (its
+  drawing stays on the badge), other zones stay. Setup's *Beacon zone ID* is now *Beacon position* and may be empty.
+- Moving a beacon saves the old cell's drawing, loads the new cell's drawing and reconnects its painters.
+- Beacon status screen: *Grid position* with its version instead of "Location … (configured in Setup)".
+- Painter hints point to the new menu paths (*Esc > Beacon > …*).
+
+Fixed:
+- A beacon nobody configured claimed cell D2 (`settings_defaults()`).
+
+Tests: core 695 checks (positions, a two-painter BLE simulation through the real wire formats), editor 108, Bluetooth
+state 402, menu 746 (all also under ASan/UBSan); everything else unchanged and green; `make syntax` 14/14 against
+ESP-IDF 6.0.2. Hardware: not yet (`docs/TEST_PLAN.md` section 10).
+
 ## CPP 0.2.2 (revision 1) — Bluetooth fix, prepared 2026-12-19
 
 **Built by the owner with `make release` (ESP-IDF 6.0.2, 2026-12-19), installed with the web flasher; Bluetooth

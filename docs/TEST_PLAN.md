@@ -152,3 +152,49 @@ installed build: a blue screen can then be decoded. Install only with the web fl
 ### 9e. When Bluetooth is not available
 
 - [ ] 25. If a start fails: the start screen shows `Bluetooth: ERROR` and the step; B tries again. Note the step and error.
+
+## 10. CPP 0.3.0 hardware test (two WHY2025 badges)
+
+Badge A = beacon, badge B = painter, both on 0.3.0, same venue ID and passphrase. Serial log on the beacon if
+possible. Note pass/fail per item in `HARDWARE_TEST_REPORT.md`; nothing here has been run on hardware yet.
+
+### 10a. Upgrade and "not placed"
+
+- [ ] 1. A was a 0.2.x beacon on D2: after installing 0.3.0 the start screen says *Beacon position: not placed*.
+- [ ] 2. A → Beacon: status screen *Grid position: not placed*; B's beacon list shows `--  beacon …  (not placed)`;
+  B does **not** connect by itself.
+- [ ] 3. On A, drawing says "place this beacon first".
+
+### 10b. Placing on the beacon itself
+
+- [ ] 4. A: Esc → Beacon → Position → `A1` → Enter: header `A1  BEACON ACTIVE`; B finds it and connects (auto).
+- [ ] 5. A: Position → `d3` → `D3`. B is disconnected and reconnects to D3 within a few seconds; B's list shows `D3`.
+- [ ] 6. A: Position → `D2`: the old 0.2.x D2 drawing is back on A and on B.
+- [ ] 7. A: Position → `AA12`: accepted. Invalid input `1A`, `A0`, `AAA1`, `A100`: refused with a message, position unchanged.
+- [ ] 8. Draw on D2, move to AA12, back to D2: the D2 drawing is intact.
+
+### 10c. Placing from the painter (BLE)
+
+- [ ] 9. B connected to A: Esc → Beacon → Position → `C4`: B shows "beacon placed: C4 (it reconnects now)"; A's header shows `C4`.
+- [ ] 10. A changes it to `C5` on its own badge: B reconnects and shows `C5` (header, list, Position entry).
+- [ ] 11. B: Position → `C5` again: "beacon was already there".
+- [ ] 12. B: Position → empty → Enter: A becomes *not placed*; B shows *connected: beacon not placed*; drawing on B is refused.
+- [ ] 13. B: choose the unplaced A (Choose beacon…), Position → `B2`: A placed again.
+
+### 10d. Restart, reconnect, conflicts
+
+- [ ] 14. Restart A (launcher → CPP → Beacon): position and drawing kept; B reconnects and shows the same position.
+- [ ] 15. Restart B: it learns A's position again from the advertisement.
+- [ ] 16. Bluetooth off/on on A during a session: position unchanged.
+- [ ] 17. Conflict (needs a third badge C as painter, or B and A at the same moment): B and C both connected; both open
+  Position and press Enter within a second with different cells: one wins, the other shows "someone placed it
+  meanwhile: now …"; A shows the winner. Neither older value comes back.
+- [ ] 18. With two beacons (A on D3, a second one on E4): B refuses to place A on `E4` ("E4 already has beacon …").
+
+### 10e. Nothing else changed
+
+- [ ] 19. Painter: drawing, colours, eraser, pen, custom colours as in 0.2.2; *connected: draw!* on a placed beacon.
+- [ ] 20. Manual and preferred selection, *Resync canvas*, Bluetooth on/off (B and Settings), F2/F3, help (H), export
+  on the beacon (*Beacon → Export drawing to SD card*).
+- [ ] 21. A 0.2.2 painter with a 0.3.0 beacon placed on D3: connects and draws (mixed versions).
+- [ ] 22. Launcher, other apps and WiFi settings unchanged; the flasher's confirmation listed only regions inside AppFS.

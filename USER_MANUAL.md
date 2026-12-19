@@ -10,15 +10,17 @@ over Bluetooth LE. Installing: `INSTALLATION.md`.
 
 - **Venue**: a group of badges that trust each other. All badges of one group use the same **venue ID** and
   **passphrase** (defaults: `home` / `cpc-home-test`, fine for a test at home; change them anywhere else).
-- **Zone**: a named canvas, e.g. `D2`. One beacon holds one zone.
+- **Zone**: a cell of the venue grid, written as column letters and row number (`A1`, `D3`, `AA12`), with its own
+  canvas. A beacon placed on a cell holds that cell's canvas. A new beacon is **not placed** until someone places it
+  (0.3.0; before, every beacon said `D2`).
 - **Beacon**: a badge that holds a zone's canvas and decides which pixels are accepted. Leave it somewhere and keep
   it powered.
 - **Painter**: a badge that finds a beacon nearby, authenticates and draws on that beacon's canvas.
 
 ## Start screen
 
-Open *Apps → Chaos Pixel Party*. The start screen shows the version (`CPP 0.2.1 (revision 4)`), this badge's ID,
-venue, beacon zone and selection mode, and the **Bluetooth switch** (`Bluetooth: OFF` / `STARTING` / `ON` /
+Open *Apps → Chaos Pixel Party*. The start screen shows the version (`CPP 0.3.0 (revision 1)`), this badge's ID,
+venue, beacon position and selection mode, and the **Bluetooth switch** (`Bluetooth: OFF` / `STARTING` / `ON` /
 `ERROR`).
 
 | Key | Action |
@@ -26,14 +28,15 @@ venue, beacon zone and selection mode, and the **Bluetooth switch** (`Bluetooth:
 | `1` / `2` (or Up/Down + Enter) | start as **Painter** / **Beacon** (switches Bluetooth on if it is off) |
 | `B` | **Bluetooth on / off** (also before choosing a role) |
 | F2 | Bluetooth details |
-| `S` | Setup: venue ID, passphrase, beacon zone, nickname, selection mode |
+| `S` | Setup: venue ID, passphrase, beacon position, nickname, selection mode |
 | Esc | back to the launcher |
 
 ## Two badges: a first session
 
 1. Badge A → `2` **Beacon**. The Beacon Status screen follows the start step by step; wait for
-   **Service: ACTIVE** and *Advertising: painters can connect*. `C` opens the canvas (header
-   `D2  BEACON ACTIVE  painters 0`).
+   **Service: ACTIVE**. A new beacon is not placed yet: `C` opens the canvas, then Esc → *Beacon* → *Position* →
+   type the cell where the badge lies (e.g. `D3`) → Enter. The header then shows `D3  BEACON ACTIVE  painters 0`.
+   (Placing it from a painter works too: see *Placing a beacon* below.)
 2. Badge B → `1` **Painter**: `Bluetooth starting` → `searching: no beacon found` → `beacon found` →
    `beacon selected: connecting` → `connected: authorizing` → `connected: draw!`. F2 shows the details.
 3. Draw on either badge; both screens update. Small hollow squares mark pixels the beacon has not confirmed yet.
@@ -51,11 +54,28 @@ venue, beacon zone and selection mode, and the **Bluetooth switch** (`Bluetooth:
 | `P` | pen down: moving paints |
 | `E` | eraser on/off |
 | `B` | **Bluetooth on / off** |
-| F1 (yellow cross), Esc, `M` | menu: eraser, choose beacon, selection mode, preferred beacon, resync, **Bluetooth on/off**, status, export, exit |
+| Esc, F1 (yellow cross), `M` | menu (below) |
+| `H`, `?` | help: all keys and the version |
 | F2 (triangle) | Bluetooth details |
 | F3 (square), beacon only | Beacon Status screen |
 
 The palette has 30 colours plus custom colours.
+
+## The menu (Esc)
+
+Esc opens a small menu with the cursor on **Resume**: Enter or Esc again takes you back to drawing.
+
+| Entry | What is in it |
+| --- | --- |
+| **Resume** | back to the canvas |
+| **Beacon** | Painter: *Choose beacon…*, *Position* (place the connected beacon), *Resync canvas*, *Selection* (auto / preferred / manual), *Make D3 preferred*. Beacon: *Position*, *Beacon status*, *Export drawing to SD card* |
+| **Settings** | *Bluetooth on/off*, *Forget recent colours* (only when there are some), *Exit to launcher* |
+| **Help & About** | all keys and the version; Enter there opens the Bluetooth and connection details |
+
+The right-hand side of the menu shows the state: the beacon connection next to Beacon, Bluetooth next to Settings.
+In the menu: Up/Down, Enter, **Esc one step back**, **F1 straight back to the canvas**. Switching Bluetooth or the
+selection mode keeps the menu open so you see the result; the other entries return to the canvas. Venue,
+passphrase, zone and nickname are set on the start screen (`S`), before you choose a role.
 
 ## The Bluetooth switch (B)
 
@@ -98,16 +118,34 @@ measured on the link, and the last status check.
 | cannot search for beacons | scanning could not start | F2 for the error; B off and on |
 | searching: no beacon found | Bluetooth on, no beacon in range | start a beacon nearby and wait for *Advertising* |
 | only beacons of another venue | beacons heard, but with another venue ID | Setup: same venue ID on all badges |
-| beacon found (with a reason) | heard, not selected yet | wait; move closer; or choose it in the menu |
+| beacon found (with a reason) | heard, not selected yet | wait; move closer; or choose it in the menu (Beacon → Choose beacon) |
 | beacon selected: connecting | connecting to the chosen beacon | wait |
 | connected: authorizing | checking the venue credentials | wait |
 | connected: draw! | ready | draw |
 | refused by beacon | the beacon refused this badge's credentials | Setup: same venue ID **and** passphrase as the beacon |
 
+## Placing a beacon on the grid
+
+A beacon's position is the grid cell where it physically lies: column letters, then row number (`A1`, `D3`,
+`AA12`). Every badge learns it from the beacon itself.
+
+- **On the beacon badge:** Esc → *Beacon* → *Position* → type the cell → Enter.
+- **From a painter:** connect to the beacon (a beacon that is not placed yet: Esc → *Beacon* → *Choose beacon…*, it
+  is listed as `--  (not placed)`), then Esc → *Beacon* → *Position* → type the cell → Enter.
+- **Move:** the same with another cell. **Remove from the grid:** empty the field, Enter.
+- **See the position:** the header and the beacon list show it; the Beacon Status screen shows *Grid position* with
+  its version.
+
+When the position changes, the beacon saves the drawing of its old cell, shows the drawing of the new cell (an
+earlier drawing of that cell comes back) and its painters reconnect within a few seconds. A painter refuses a cell
+that another beacon nearby already holds. If two badges place the same beacon at the same moment, the first one
+wins and the other badge is told the new position ("someone placed it meanwhile"). A beacon that is not placed
+keeps no drawing and painters cannot draw on it. Details: `docs/BEACON_POSITIONING.md`.
+
 ## Saving and exporting drawings
 
-The beacon saves its canvas every 10 seconds while something changes (`/int/cpc/`). Beacon menu → *Export saved
-drawing to SD card* copies the last saved drawing, after a checksum check, to `/sd/cpc/<venue>_<zone>.cpcz`. The SD
+The beacon saves its canvas every 10 seconds while something changes (`/int/cpc/`). On the beacon: Esc → *Beacon* →
+*Export drawing to SD card* copies the last saved drawing, after a checksum check, to `/sd/cpc/<venue>_<zone>.cpcz`. The SD
 card is only mounted, never formatted. Open the file in the web flasher under *Current Drawing Status* to see it on
 a computer (read-only).
 
@@ -120,7 +158,7 @@ a computer (read-only).
 | Screen freezes or the badge restarts when Bluetooth starts | start CPP again: the Bluetooth screen shows where the previous start stopped (trace in `/int/cpc/bt_trace.txt`). Record the serial log: `idf.py -p /dev/ttyUSB0 monitor` in `cpc-badge-app`, or any terminal at 115200 baud on the side port. Log tags: `cpc`, `cpc-ble`, `cpc-beacon`, `cpc-painter` |
 | Painter never finds the beacon | beacon must show ACTIVE; same venue ID; distance a few metres; F2 on the painter shows the beacons it hears |
 | "not authorized" | venue ID and passphrase must match exactly on both badges |
-| Pixels stay hollow | the beacon has not confirmed them: check the connection (header), use *resync* in the menu |
+| Pixels stay hollow | the beacon has not confirmed them: check the connection (header), use *Resync canvas* in the menu (Beacon) |
 | Two badges never connect | report it with both serial logs: this is the least tested part (`HARDWARE_TEST_REPORT.md`) |
 
 Reporting a problem: see *Contributing and reporting problems* in `README.md`.
