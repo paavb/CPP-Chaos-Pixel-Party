@@ -541,7 +541,7 @@ tests, docs, `.github/workflows/build.yml`.
 
 Not in Git (`.gitignore`): `third_party/`, build output, `sdkconfig_*`, `managed_components/`, `dependencies.lock`,
 test output, `__pycache__/`, `cpc-installer/firmware/cpc-why2025.bin` and `manifest.json`, `dist/`, and the local
-AI notes `CLAUDE.md`, `docs/STARTER_PACK.md`. Release binaries go to GitHub Releases; the Pages site gets the CI
+development notes `docs/STARTER_PACK.md`. Release binaries go to GitHub Releases; the Pages site gets the CI
 build.
 
 ### Commit and tag 0.2.2 rev 1
