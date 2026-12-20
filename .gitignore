@@ -11,8 +11,7 @@ cpc-installer/test/out/
 cpc-badge-app/test/build/
 __pycache__/
 
-# Local development notes for AI-assisted work: kept in the folder, not published (see docs/GITHUB_RELEASE_PLAN.md)
-/CLAUDE.md
+# Local development notes: kept in the folder, not published (see docs/GITHUB_RELEASE_PLAN.md)
 /docs/STARTER_PACK.md
 
 # Editors and OS
