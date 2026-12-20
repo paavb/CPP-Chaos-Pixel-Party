@@ -28,8 +28,8 @@ Local Git state (2026-12-19): branch `dev/0.2.1` at `f13ca0f`; `main` at `d2d570
 ```
 
 Branches: `main` (= the reviewed result). Tags: `cpc-v0.1.1` (historical baseline), `v0.2.0` is **not** set yet: set
-it after the build and hardware test (below). The baseline commit is the CPC 0.1.1 archive as it was, except two
-local AI development notes (`CLAUDE.md`, `docs/STARTER_PACK.md`) that stay in the folder but are not published.
+it after the build and hardware test (below). The baseline commit is the CPC 0.1.1 archive as it was, except local
+development notes (`docs/STARTER_PACK.md` and a personal notes file) that stay in the folder but are not published.
 
 ## Repository checks done
 

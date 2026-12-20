@@ -59,7 +59,7 @@ tagged `cpc-v0.1.1`. The original folder on the owner's computer was only read, 
 | Design documents written for CPC | `ARCHITECTURE.md`, `BLE_PROTOCOL.md`, `BADGE_UI.md`, `PRODUCT_SPEC.md`, `IMPLEMENTATION_PLAN.md`, `DECISIONS_AND_OPEN_QUESTIONS.md`, `VENUE_FORMAT.md`, `WEB_INSTALLER_FLASHER.md`, `WEB_INTERFACE.md`, `docs/*.md` (a note at the top of the main ones says CPC is the former name) |
 | Git tag `cpc-v0.1.1` on the imported baseline | this repository |
 | Release ZIPs `Chaos Paint Canvas 0.1.0.zip` / `0.1.1.zip` | the owner's computer, untouched |
-| `CLAUDE.md` (development notes) | kept unchanged; excluded from the public repository by default, see `docs/GITHUB_RELEASE_PLAN.md` |
+| Personal development notes file | kept unchanged; excluded from the public repository by default, see `docs/GITHUB_RELEASE_PLAN.md` |
 
 ## Category 4: references to migrate separately (not done in 0.2.0)
 
