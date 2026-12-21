@@ -28,7 +28,7 @@ jobs:
       - name: Upload installer directory
         uses: actions/upload-pages-artifact@v3
         with:
-          path: cpc-installer
+          path: cpp-installer
 
       - name: Deploy
         id: deployment
