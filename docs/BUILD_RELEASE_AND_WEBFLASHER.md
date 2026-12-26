@@ -19,6 +19,9 @@ Contents:
 7. [Publishing on GitHub](#7-publishing-on-github)
 8. [Checklist for a new version](#8-checklist-for-a-new-version)
 
+New to this? `docs/BUILD_ENVIRONMENT.md` (Dutch) explains every tool and installs the build environment on Debian
+step by step.
+
 All commands are run from the **project root** (the folder that holds `release.json`, `Makefile`, `cpc-installer/`
 and `tools/`) unless stated otherwise.
 

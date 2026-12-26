@@ -41,3 +41,14 @@ Open http://localhost:8000 in Chrome or Edge. Connect the badge with a USB-C dat
 The badge must already have the [Tanmatsu launcher](https://docs.tanmatsu.cloud/) installed. The webflasher only writes to the AppFS partition and does not change the bootloader, partition table, launcher or radio firmware.
 
 More details: `docs/BUILD_RELEASE_AND_WEBFLASHER.md`.
+
+## Version History
+
+| Version | Changes |
+| --- | --- |
+| CPP 0.3.0 | Beacons can be placed on a grid cell, moved and removed.. New beacons are "not placed" instead of assigned to a default D2 cell. Positions are shared between badges over Bluetooth, with a version check against conflicting changes. The screen is now upright and turns with the badge (automatic rotation, Fn + R to switch it off). Smaller Esc menu and a help screen (H). Painter, shared canvas and Bluetooth work as before. |
+| CPP 0.2.2 | Bluetooth start fixed on the WHY2025 badge (error 262). |
+| CPP 0.2.1 | Beacon crash fixed. Bluetooth switch (B) on every screen. Test build. |
+| CPP 0.2.0 | Renamed from Chaos Paint Canvas (CPC) to Chaos Pixel Party (CPP). |
+| CPC 0.1.1 | Bluetooth and beacon diagnostics, Bluetooth on/off, beacon status screen, SD export. |
+| CPC 0.1.0 | First release: Painter and Beacon roles, shared canvas over Bluetooth, web installer. |
