@@ -1,0 +1,9 @@
+{
+  "about": "Every CPP canvas format. A number is never reused and a row is never changed. Copy this file unchanged into each project.",
+  "order": "row by row from the top left, 3 bytes per pixel: R, G, B",
+  "empty": "FFFFFF",
+  "formats": [
+    { "format": 1, "width": 40, "height": 36, "bytes": 4320, "protocol_major": 1, "config_version": 1 },
+    { "format": 2, "width": 48, "height": 48, "bytes": 6912, "protocol_major": 2, "config_version": 2 }
+  ]
+}

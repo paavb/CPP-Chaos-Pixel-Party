@@ -146,6 +146,7 @@ typedef enum {
     PD_CONNECTING,
     PD_AUTHORIZING,
     PD_READY,               // connected and authorized: drawing works
+    PD_UNPLACED,            // connected and authorized, but the beacon is not placed on the grid (0.3.0)
 } painter_diag_t;
 
 typedef struct {
@@ -157,6 +158,7 @@ typedef struct {
     uint32_t other_venue_ms;     // last time a CPC beacon of another venue was heard (0 = never)
     uint32_t reject_ms;          // last time a beacon refused our authentication (0 = never)
     bool     connecting, connected, authorized;
+    bool     unplaced;           // connected beacon has no grid position yet (0.3.0)
 } painter_obs_t;
 #define PAINTER_REJECT_SHOW_MS 20000  // a refusal stays the diagnosis this long (unless authorized meanwhile)
 #define PAINTER_OTHER_VENUE_MS 6000

@@ -16,6 +16,7 @@
 #define CPC_UUID_SNAPSHOT  0x05  // write: u16 offset; read: chunk at that offset
 #define CPC_UUID_EVENT     0x06  // write: one signed drawing event
 #define CPC_UUID_NOTIFY    0x07  // notify: acks and accepted pixels
+#define CPC_UUID_POSITION  0x08  // read: the beacon's grid position; write: place it (authorized; protocol 1.1, 0.3.0)
 
 #define CPC_INFO_LEN 25
 // INFO: major minor | venue_token(4) | config_version(2) | zone(4) | w(2) h(2) | beacon_id(4) | head_seq(4) | flags
@@ -26,7 +27,7 @@
 
 #define CPC_SESSION_TTL_S 600  // authorization lasts 10 minutes, then the painter authenticates again
 
-// NOTIFY message types
+// NOTIFY message types (0x03, the answer to a POSITION write, is CPC_N_POS in cpc.h)
 #define CPC_N_ACK   0x01  // type | event_id(8) | seq(4) | status(1)                         = 14
 #define CPC_N_PIXEL 0x02  // type | seq(4) | x(2) y(2) | r g b | device_id(4)                 = 16
 #define CPC_N_ACK_LEN   14
@@ -56,6 +57,10 @@ int  beacon_register_services(void);  // GATT service + device name; the BLE tas
 void beacon_start(void);
 void beacon_local_paint(int x, int y, cpc_rgb_t rgb, uint8_t op);  // the beacon's own badge draws too
 void beacon_tick(uint32_t now_ms);                                  // persistence, status checks (UI task)
+// Places this beacon on the grid (all-zero zone: removes it). Same rules as a painter's request (cpc_position_apply,
+// based on the current version). On a change the beacon saves its canvas, switches to the new zone's canvas,
+// disconnects its painters (they reconnect to the new zone) and advertises the new position.
+cpc_pos_status_t beacon_place(const char zone[CPC_ZONE_LEN]);
 
 // Painter role
 void painter_start(void);
@@ -63,3 +68,6 @@ void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op);
 void painter_resync(void);
 void painter_choose(uint32_t beacon_id);  // manual selection
 void painter_tick(uint32_t now_ms);       // refresh the beacon list for the UI (UI task)
+// Asks the connected beacon to move to zone (all zero: remove it from the grid), based on the position version last
+// read from it. The answer comes as a message; the beacon then reconnects its painters. False: cannot ask now.
+bool painter_place(const char zone[CPC_ZONE_LEN]);

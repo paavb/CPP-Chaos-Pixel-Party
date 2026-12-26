@@ -8,8 +8,8 @@ SRC    := src/cpc_crypto.c src/cpc_canvas.c src/cpc_discovery.c
 STACK_LIMIT := 2048
 STACKFLAGS  := -Werror=frame-larger-than=$(STACK_LIMIT)
 
-.PHONY: test asan stack clean
-test: build/test_core stack
+.PHONY: test asan stack formats clean
+test: build/test_core stack formats
 	./build/test_core
 
 build/test_core: $(SRC) tests/test_core.c include/cpc/cpc.h
@@ -26,6 +26,15 @@ stack: build/test_stack
 build/test_stack: $(SRC) tests/test_stack.c include/cpc/cpc.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(STACKFLAGS) -Iinclude $(SRC) tests/test_stack.c -lpthread -o $@
+
+# Both canvas formats against the shared files in tests/formats, also with the sanitizers
+formats:
+	@mkdir -p build
+	python3 tests/make_vectors_h.py tests/formats build/vectors.h
+	$(CC) $(CFLAGS) $(STACKFLAGS) -Iinclude -Ibuild $(SRC) tests/test_formats.c -o build/test_formats
+	./build/test_formats tests/formats
+	$(CC) -std=c99 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -Iinclude -Ibuild $(SRC) tests/test_formats.c -o build/test_formats_asan
+	./build/test_formats_asan tests/formats
 
 asan:
 	@mkdir -p build

@@ -20,7 +20,7 @@ bool cpc_adv_decode(const uint8_t* m, size_t len, cpc_adv_t* a) {
     if (!m || len != CPC_ADV_MFG_LEN || m[0] != 0xFF || m[1] != 0xFF || m[2] != 'C' || m[3] != 'P') return false;
     a->proto_major = m[4];
     a->proto_minor = m[5];
-    if (a->proto_major != CPC_PROTO_MAJOR) return false;
+    if (!cpc_format_by_major(a->proto_major)) return false;
     a->venue_token = cpc_get32(m + 6);
     a->beacon_id   = cpc_get32(m + 10);
     memcpy(a->zone, m + 14, CPC_ZONE_LEN);
