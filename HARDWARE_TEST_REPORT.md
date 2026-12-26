@@ -7,8 +7,10 @@
 This report separates five kinds of evidence. Only "tested on real hardware" says anything about a badge, and only
 for what is listed there. The detailed evidence log from the CPC phase stays in `HARDWARE_COMPATIBILITY.md`.
 
-Status for **CPP 0.2.2, revision 1**, 2026-12-19. The 0.2.1 and 0.2.0 sections below are kept as they were
-written, with later builds and hardware observations added.
+Status for **CPP 0.3.0, revision 1** (prepared 2026-12-19): desktop tests green (incl. a simulated two-painter BLE
+exchange of beacon positions), `make syntax` 14/14, not yet built with ESP-IDF, **not yet tested on hardware**
+(checklist: `docs/TEST_PLAN.md` section 10). The sections below are
+kept as they were written, with later builds and hardware observations added.
 
 ## CPP 0.2.2, revision 1 — summary
 

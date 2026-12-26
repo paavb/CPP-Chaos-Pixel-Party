@@ -16,33 +16,15 @@
 
 static const char* mode_name(int m) { return m == CPC_SELECT_MANUAL ? "manual" : m == CPC_SELECT_PREFERRED ? "preferred" : "auto"; }
 
+// "48 x 48"
+static void canvas_name(const cpc_format_t* f, char* out, size_t n) {
+    if (f) snprintf(out, n, "%u x %u", f->w, f->h);
+    else snprintf(out, n, "?");
+}
+
 cpc_rgb_t app_selected_colour(const app_t* a) {
     if (a->sel >= 0 && a->sel < CPC_PALETTE_SIZE) return a->palette[a->sel];
     return a->custom;
-}
-
-const char* view_menu_label(const app_t* a, int item, char* buf, int len) {
-    switch (item) {
-        case MENU_ERASE: snprintf(buf, len, "Eraser: %s", a->erase_mode ? "ON" : "off"); break;
-        case MENU_CHOOSE_BEACON: snprintf(buf, len, "Choose beacon..."); break;
-        case MENU_MODE: snprintf(buf, len, "Beacon selection: %s", mode_name(a->set.select_mode)); break;
-        case MENU_PREFER_THIS: snprintf(buf, len, "Make this beacon preferred"); break;
-        case MENU_RESYNC: snprintf(buf, len, "Resync canvas from beacon"); break;
-        case MENU_CLEAR_CUSTOM: snprintf(buf, len, "Forget recent custom colours"); break;
-        case MENU_BLUETOOTH: {
-            char t[48];
-            snprintf(buf, len, "%s  (Enter: %s)", bt_switch_text(&a->bt, t, sizeof(t), NULL),
-                     bt_switch_action(&a->bt) == BT_SWITCH_OFF ? "off" : bt_switch_action(&a->bt) == BT_SWITCH_ON ? "on" : "wait");
-            break;
-        }
-        case MENU_STATUS:
-            snprintf(buf, len, a->role == ROLE_BEACON ? "Beacon status  (F3)" : "Connection status  (F2)");
-            break;
-        case MENU_EXPORT: snprintf(buf, len, "Export saved drawing to SD card"); break;
-        case MENU_EXIT: snprintf(buf, len, "Exit to launcher"); break;
-        default: buf[0] = 0;
-    }
-    return buf;
 }
 
 // ---------------------------------------------------------------- pieces
@@ -63,32 +45,59 @@ static uint16_t contrast(cpc_rgb_t c) {
 static const pending_t* find_pending(const app_t* a, int x, int y) {
     const pending_t* last = NULL;
     for (int i = 0; i < PENDING_MAX; i++)
-        if (a->pending[i].used && a->pending[i].x == x && a->pending[i].y == y) last = &a->pending[i];
+        if (a->pending[i].used && a->pending[i].format == a->fmt->format && a->pending[i].x == x && a->pending[i].y == y) last = &a->pending[i];
     return last;
+}
+
+void app_set_format(app_t* a, const cpc_format_t* f) {
+    a->fmt = f;
+    cpc_canvas_init(&a->view, f->w, f->h, CPC_BACKGROUND);
+    a->cx = f->w / 2;
+    a->cy = f->h / 2;
+}
+
+// Square cells, as large as fit in the canvas area, and the picture in the middle of it.
+typedef struct {
+    int cell, x, y;
+} layout_t;
+
+static layout_t view_layout(const cpc_canvas_t* cv) {
+    int cw = GFX_W / cv->w, ch = CANVAS_H / cv->h;
+    int c  = cw < ch ? cw : ch;
+    return (layout_t){.cell = c, .x = (GFX_W - cv->w * c) / 2, .y = CANVAS_Y + (CANVAS_H - cv->h * c) / 2};
 }
 
 static void draw_canvas(const app_t* a) {
     const cpc_canvas_t* cv = (a->role == ROLE_BEACON && a->authority) ? &a->authority->canvas : &a->view;
+    const layout_t l    = view_layout(cv);
+    const int      cell = l.cell, w = cv->w * cell, h = cv->h * cell;
+    // around the canvas (nothing at 40 x 36, which fills the area)
+    gfx_fill(0, CANVAS_Y, GFX_W, l.y - CANVAS_Y, C_BG);
+    gfx_fill(0, l.y + h, GFX_W, CANVAS_Y + CANVAS_H - l.y - h, C_BG);
+    gfx_fill(0, l.y, l.x, h, C_BG);
+    gfx_fill(l.x + w, l.y, GFX_W - l.x - w, h, C_BG);
     for (int y = 0; y < cv->h; y++) {
         for (int x = 0; x < cv->w; x++) {
-            int              px = x * CELL, py = CANVAS_Y + y * CELL;
+            int              px = l.x + x * cell, py = l.y + y * cell;
             const pending_t* p  = a->role == ROLE_PAINTER ? find_pending(a, x, y) : NULL;
             cpc_rgb_t        c  = p ? (p->op == CPC_OP_ERASE ? CPC_BACKGROUND : p->rgb) : cpc_canvas_get(cv, x, y);
-            gfx_fill(px, py, CELL, CELL, gfx_hex(c));
+            gfx_fill(px, py, cell, cell, gfx_hex(c));
             if (p) {  // pending: not yet accepted by the beacon. A small hollow square marks it.
                 uint16_t m = contrast(c);
-                gfx_rect(px + 6, py + 6, 6, 6, 1, m);
+                int      o = cell / 3, s = cell - 2 * o;
+                gfx_rect(px + o, py + o, s, s, 1, m);
             }
         }
     }
     // faint grid every 4 cells helps counting; it is drawn over, never stored
-    for (int x = 4; x < cv->w; x += 4) gfx_fill(x * CELL, CANVAS_Y, 1, cv->h * CELL, gfx_hex(0xE4E4EC));
-    for (int y = 4; y < cv->h; y += 4) gfx_fill(0, CANVAS_Y + y * CELL, cv->w * CELL, 1, gfx_hex(0xE4E4EC));
+    for (int x = 4; x < cv->w; x += 4) gfx_fill(l.x + x * cell, l.y, 1, h, gfx_hex(0xE4E4EC));
+    for (int y = 4; y < cv->h; y += 4) gfx_fill(l.x, l.y + y * cell, w, 1, gfx_hex(0xE4E4EC));
     // cursor
     cpc_rgb_t under = cpc_canvas_get(cv, a->cx, a->cy);
     uint16_t  cc    = contrast(under);
-    gfx_rect(a->cx * CELL - 2, CANVAS_Y + a->cy * CELL - 2, CELL + 4, CELL + 4, 2, cc);
-    gfx_rect(a->cx * CELL - 4, CANVAS_Y + a->cy * CELL - 4, CELL + 8, CELL + 8, 2, cc == gfx_hex(0) ? gfx_hex(0xFFFFFF) : 0);
+    int       qx = l.x + a->cx * cell, qy = l.y + a->cy * cell;
+    gfx_rect(qx - 2, qy - 2, cell + 4, cell + 4, 2, cc);
+    gfx_rect(qx - 4, qy - 4, cell + 8, cell + 8, 2, cc == gfx_hex(0) ? gfx_hex(0xFFFFFF) : 0);
 }
 
 static void draw_palette(const app_t* a) {
@@ -146,7 +155,7 @@ static void draw_header(const app_t* a) {
         gfx_text(GFX_W - 8 - gfx_text_width(a->message, 1) > x ? GFX_W - 8 - gfx_text_width(a->message, 1) : x, 6,
                  a->message, C_WARN, -1, 1);
     } else {
-        gfx_text(GFX_W - 8 - gfx_text_width("B Bluetooth  F1 menu", 1), 6, "B Bluetooth  F1 menu", C_DIM, -1, 1);
+        gfx_text(GFX_W - 8 - gfx_text_width("Esc menu  H help", 1), 6, "Esc menu  H help", C_DIM, -1, 1);
     }
 }
 
@@ -156,16 +165,127 @@ static void panel(int x, int y, int w, int h, const char* title) {
     if (title) gfx_text(x + 16, y + 12, title, C_ACCENT, -1, 2);
 }
 
-static void draw_menu(const app_t* a) {
-    int  w = 520, h = 100 + MENU_COUNT * 40, x = (GFX_W - w) / 2, y = 120;
-    char buf[64];
-    panel(x, y, w, h, "Menu");
-    for (int i = 0; i < MENU_COUNT; i++) {
-        int ry = y + 60 + i * 40;
-        if (i == a->menu_sel) gfx_fill(x + 8, ry - 6, w - 16, 32, gfx_hex(0x3A3A5A));
-        gfx_text(x + 24, ry, view_menu_label(a, i, buf, sizeof(buf)), i == a->menu_sel ? C_TEXT : C_DIM, -1, 1);
+menu_ctx_t app_menu_ctx(const app_t* a) {
+    bool connected = a->role == ROLE_PAINTER && a->link == LINK_CONNECTED && a->beacon_id != 0;
+    bool beacon    = a->role == ROLE_BEACON;
+    return (menu_ctx_t){.beacon_role  = beacon,
+                        .connected    = connected,
+                        .is_preferred = connected && a->set.preferred_beacon == a->beacon_id,
+                        .have_recent  = a->set.recent_count > 0,
+                        .placed       = beacon ? cpc_zone_placed(a->place.zone) : connected && a->zone[0] != 0,
+                        .can_place    = beacon || (connected && a->authorized && a->place_supported)};
+}
+
+const char* view_menu_label(const app_t* a, menu_item_t item, char* buf, int len, char* status, int slen) {
+    status[0] = 0;
+    switch (item) {
+        case MI_RESUME: snprintf(buf, len, "Resume"); break;
+        case MI_BEACON:
+            snprintf(buf, len, "Beacon");
+            if (a->role == ROLE_BEACON) {
+                if (a->zone[0]) snprintf(status, slen, "%s  %s", a->zone, beacon_service_name(beacon_state(a)));
+                else snprintf(status, slen, "not placed");
+            } else {
+                bt_ui_t tone;
+                snprintf(status, slen, "%s", painter_diag_label(painter_diagnose(&a->bt, &a->pobs, a->now_ms), &tone));
+            }
+            break;
+        case MI_SETTINGS: {
+            char t[48];
+            snprintf(buf, len, "Settings");
+            snprintf(status, slen, "%s", bt_switch_text(&a->bt, t, sizeof(t), NULL));
+            break;
+        }
+        case MI_HELP:
+            snprintf(buf, len, "Help & About");
+            snprintf(status, slen, "H");
+            break;
+        case MI_CHOOSE_BEACON: snprintf(buf, len, "Choose beacon..."); break;
+        case MI_MODE: snprintf(buf, len, "Selection: %s", mode_name(a->set.select_mode)); break;
+        case MI_PREFER_THIS: snprintf(buf, len, "Make %s preferred", a->zone[0] ? a->zone : "this beacon"); break;
+        case MI_RESYNC: snprintf(buf, len, "Resync canvas"); break;
+        case MI_BEACON_STATUS:
+            snprintf(buf, len, "Beacon status");
+            snprintf(status, slen, "F3");
+            break;
+        case MI_EXPORT: snprintf(buf, len, "Export drawing to SD card"); break;
+        case MI_POSITION: {
+            char z[CPC_ZONE_LEN + 1];
+            cpc_zone_str(a->place.zone, z);
+            snprintf(buf, len, "Position: %s", z[0] ? z : "not placed");
+            snprintf(status, slen, "Enter: %s", z[0] ? "change" : "place");
+            break;
+        }
+        case MI_BLUETOOTH: {
+            char        t[48];
+            bt_switch_t w = bt_switch_action(&a->bt);
+            snprintf(buf, len, "%s", bt_switch_text(&a->bt, t, sizeof(t), NULL));
+            snprintf(status, slen, "Enter: %s", w == BT_SWITCH_OFF ? "off" : w == BT_SWITCH_ON ? "on" : "wait");
+            break;
+        }
+        case MI_CLEAR_CUSTOM: snprintf(buf, len, "Forget recent colours"); break;
+        case MI_EXIT: snprintf(buf, len, "Exit to launcher"); break;
+        default: buf[0] = 0;
     }
-    gfx_text(x + 16, y + h - 24, "Up/Down, Enter, Esc closes", C_DIM, -1, 1);
+    return buf;
+}
+
+// The help page: every key of the canvas, the version, and the way to the diagnostics.
+static void draw_help(const app_t* a) {
+    static const char* keys[][2] = {
+        {"Arrows", "move the cursor (Shift: 4 cells)"},
+        {"Space / Enter", "paint"},
+        {"Backspace", "erase one pixel"},
+        {"E", "eraser on/off"},
+        {"P", "pen down: moving paints"},
+        {"Tab  .  ]", "next colour"},
+        {"Shift+Tab  ,  [", "previous colour"},
+        {"#", "custom colour (#RRGGBB)"},
+        {"C", "recent custom colours"},
+        {"B", "Bluetooth on/off"},
+        {"F2", "Bluetooth and connection details"},
+        {"F3", "beacon status (beacon only)"},
+        {"Esc  F1  M", "menu"},
+        {"H  ?", "this help"},
+        {"Fn + R", "automatic screen rotation on/off (all apps)"},
+    };
+    int w = 640, h = 610, x = (GFX_W - w) / 2, y = 50;
+    panel(x, y, w, h, "Help");
+    char s[80];
+    snprintf(s, sizeof(s), "CPP %s", a->version);
+    gfx_text(x + w - 16 - gfx_text_width(s, 1), y + 18, s, C_DIM, -1, 1);
+    int ry = y + 64;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++, ry += 30) {
+        gfx_text(x + 24, ry, keys[i][0], C_ACCENT, -1, 1);
+        gfx_text(x + 220, ry, keys[i][1], C_TEXT, -1, 1);
+    }
+    gfx_text(x + 24, ry + 10, "Menu: Up/Down, Enter, Esc one step back, F1 back to the canvas", C_DIM, -1, 1);
+    gfx_text(x + 16, y + h - 28, "Enter: Bluetooth and connection details   Esc: back", C_DIM, -1, 1);
+}
+
+static void draw_menu(const app_t* a) {
+    if (a->menu.page == MENU_PAGE_HELP) {
+        draw_help(a);
+        return;
+    }
+    static const char* titles[] = {"Menu", "Beacon", "Settings", "Help"};
+    menu_ctx_t  c = app_menu_ctx(a);
+    menu_item_t items[MENU_ITEMS_MAX];
+    int         n = menu_items(a->menu.page, &c, items);
+    int         w = 520, h = 104 + n * 36, x = (GFX_W - w) / 2, y = 140;
+    char        buf[64], st[64];
+    panel(x, y, w, h, titles[a->menu.page]);
+    for (int i = 0; i < n; i++) {
+        int  ry  = y + 58 + i * 36;
+        bool sel = i == a->menu.sel;
+        if (sel) gfx_fill(x + 8, ry - 8, w - 16, 32, gfx_hex(0x3A3A5A));
+        gfx_text(x + 16, ry, sel ? ">" : " ", C_ACCENT, -1, 1);
+        gfx_text(x + 36, ry, view_menu_label(a, items[i], buf, sizeof(buf), st, sizeof(st)), sel ? C_TEXT : C_DIM, -1, 1);
+        if (st[0]) gfx_text(x + w - 20 - gfx_text_width(st, 1), ry, st, C_DIM, -1, 1);
+    }
+    gfx_text(x + 16, y + h - 28,
+             a->menu.page == MENU_PAGE_MAIN ? "Enter: open   Esc: canvas" : "Enter: choose   Esc: back   F1: canvas", C_DIM,
+             -1, 1);
 }
 
 static void draw_list(const app_t* a) {
@@ -173,9 +293,13 @@ static void draw_list(const app_t* a) {
     panel(x, y, w, h, "Nearby beacons");
     if (app_list_n == 0) gfx_text(x + 24, y + 70, "None heard yet. Is a beacon running?", C_DIM, -1, 1);
     for (int i = 0; i < app_list_n; i++) {
-        char s[80];
-        snprintf(s, sizeof(s), "%-4s  beacon %08lX  %4d dBm%s", app_list[i].zone, (unsigned long)app_list[i].beacon_id,
-                 app_list[i].rssi, app_list[i].beacon_id == a->set.preferred_beacon ? "  (preferred)" : "");
+        char s[80], size[16];
+        canvas_name(cpc_format_find(app_list[i].format), size, sizeof(size));
+        snprintf(s, sizeof(s), "%-4s  beacon %08lX  %4d dBm  %s%s", app_list[i].zone[0] ? app_list[i].zone : "--",
+                 (unsigned long)app_list[i].beacon_id, app_list[i].rssi, size,
+                 !app_list[i].zone[0]                               ? "  (not placed)"
+                 : app_list[i].beacon_id == a->set.preferred_beacon ? "  (preferred)"
+                                                                    : "");
         int ry = y + 70 + i * 40;
         if (i == a->list_sel) gfx_fill(x + 8, ry - 6, w - 16, 32, gfx_hex(0x3A3A5A));
         gfx_text(x + 24, ry, s, i == a->list_sel ? C_TEXT : C_DIM, -1, 1);
@@ -184,8 +308,8 @@ static void draw_list(const app_t* a) {
 }
 
 static void draw_editor(const app_t* a) {
-    static const char* titles[] = {"", "Venue ID", "Venue passphrase", "Beacon zone ID", "Nickname (optional)",
-                                   "Custom colour #RRGGBB"};
+    static const char* titles[] = {"", "Venue ID", "Venue passphrase", "Beacon position", "Nickname (optional)",
+                                   "Custom colour #RRGGBB", "Beacon position"};
     int w = 600, h = 200, x = (GFX_W - w) / 2, y = 240;
     panel(x, y, w, h, titles[a->edit]);
     char   s[72];
@@ -204,6 +328,9 @@ static void draw_editor(const app_t* a) {
         }
         gfx_text(x + 24, y + 150, ok ? "Enter: use this colour   Esc: cancel" : "Type 6 hex digits, e.g. #FF8800",
                  ok ? C_OK : C_DIM, -1, 1);
+    } else if (a->edit == EDIT_ZONE || a->edit == EDIT_PLACE) {  // 0.3.0: a grid cell, or empty
+        gfx_text(x + 24, y + 128, "Grid cell: letters then a number, e.g. A1, D3, AA12. Empty: not placed", C_DIM, -1, 1);
+        gfx_text(x + 24, y + 150, "Enter: save   Esc: cancel   Backspace: delete", C_DIM, -1, 1);
     } else {
         gfx_text(x + 24, y + 150, "Enter: save   Esc: cancel   Backspace: delete", C_DIM, -1, 1);
     }
@@ -228,9 +355,10 @@ static void draw_role(const app_t* a) {
         gfx_text(160, y + 28, name[i], C_TEXT, -1, 3);
         gfx_text(160, y + 82, desc[i], C_DIM, -1, 1);
     }
-    char s[120];
-    snprintf(s, sizeof(s), "Venue: %s   Beacon zone: %s   Selection: %s", a->set.venue_id, a->set.zone,
-             mode_name(a->set.select_mode));
+    char s[120], size[16];
+    canvas_name(a->fmt, size, sizeof(size));
+    snprintf(s, sizeof(s), "Venue: %s   Beacon: %s, %s pixels   Selection: %s", a->set.venue_id,
+             a->set.zone[0] ? a->set.zone : "not placed", size, mode_name(a->set.select_mode));
     gfx_text(60, 520, s, C_DIM, -1, 1);
     snprintf(s, sizeof(s), "This badge: %08lX     CPP %s", (unsigned long)a->device_id, a->version);
     gfx_text(60, 548, s, C_DIM, -1, 1);
@@ -266,18 +394,23 @@ static void draw_setup(const app_t* a) {
     size_t      pl = strlen(a->set.passphrase);
     for (size_t i = 0; i < pl && i < sizeof(stars) - 1; i++) stars[i] = '*';
     stars[pl < sizeof(stars) - 1 ? pl : sizeof(stars) - 1] = 0;
-    const char* labels[SETUP_COUNT] = {"Venue ID", "Venue passphrase", "Beacon zone ID", "Nickname", "Beacon selection",
-                                       "Back"};
-    const char* values[SETUP_COUNT] = {a->set.venue_id, stars, a->set.zone,
+    char size[16], canvas[32];
+    canvas_name(a->fmt, size, sizeof(size));
+    snprintf(canvas, sizeof(canvas), "%s pixels", size);
+    const char* labels[SETUP_COUNT] = {"Venue ID", "Venue passphrase", "Beacon position", "Beacon canvas", "Nickname",
+                                       "Beacon selection", "Back"};
+    const char* values[SETUP_COUNT] = {a->set.venue_id, stars, a->set.zone[0] ? a->set.zone : "not placed", canvas,
                                        a->set.nickname[0] ? a->set.nickname : "(anonymous)",
                                        mode_name(a->set.select_mode), ""};
     for (int i = 0; i < SETUP_COUNT; i++) {
-        int y = 170 + i * 60;
+        int y = 160 + i * 54;
         if (i == a->setup_sel) gfx_fill(50, y - 10, 620, 44, gfx_hex(0x2E2E50));
         gfx_text(70, y, labels[i], i == a->setup_sel ? C_TEXT : C_DIM, -1, 1);
         gfx_text(300, y, values[i], C_TEXT, -1, 1);
     }
-    gfx_text(60, 560, "Up/Down: choose   Enter: edit   Left/Right: change selection mode   Esc: back", C_DIM, -1, 1);
+    if (a->setup_sel == SETUP_CANVAS)
+        gfx_text(60, 560, "Each size keeps its own drawing. Painters follow the beacon.", C_DIM, -1, 1);
+    gfx_text(60, 590, "Up/Down: choose   Enter: edit   Left/Right: other value   Esc: back", C_DIM, -1, 1);
     if (a->edit != EDIT_NONE) draw_editor(a);
 }
 
@@ -403,7 +536,10 @@ static void draw_beacon_status(const app_t* a) {
     bt_ui_t        ptone;
     beacon_phase_t ph = beacon_phase(&a->bt, &a->bobs, a->now_ms);
     const char*    plabel = beacon_phase_label(ph, &ptone);  // sets ptone
-    y = row(y, "Beacon", plabel, tone_colour(ptone));
+    if (ph == BP_ADV_ACTIVE && !a->zone[0])  // 0.3.0: reachable, but nothing to draw on until it is placed
+        y = row(y, "Beacon", "Advertising: not placed, painters can only place it", C_WARN);
+    else
+        y = row(y, "Beacon", plabel, tone_colour(ptone));
     char adv[72];
     beacon_adv_text(&a->bt, &a->bobs, a->now_ms, adv, sizeof(adv));
     y = row(y, "Advertising", adv, a->bobs.adv_active ? C_OK : C_WARN);
@@ -426,9 +562,15 @@ static void draw_beacon_status(const app_t* a) {
     addr_str(a, addr, sizeof(addr));
     snprintf(s, sizeof(s), "badge %08lX   BLE %s", (unsigned long)a->device_id, addr);
     y = row(y, "Host badge", s, C_TEXT);
-    snprintf(s, sizeof(s), "zone %s (configured in Setup)", a->zone[0] ? a->zone : "not configured");
-    y = row(y, "Location", s, C_TEXT);
-    y = row(y, "Position", "no position source on this badge (no GPS)", C_DIM);
+    if (a->zone[0]) {
+        char size[16];
+        canvas_name(a->fmt, size, sizeof(size));
+        snprintf(s, sizeof(s), "%s, %s pixels (by hand, version %lu)", a->zone, size, (unsigned long)a->place.version);
+        y = row(y, "Grid position", s, C_TEXT);
+    } else {
+        y = row(y, "Grid position", "not placed: Esc > Beacon > Position", C_WARN);
+    }
+    y = row(y, "Position source", "set by a person; this badge has no GPS", C_DIM);
     if (a->peers_n == 0) {
         y = row(y, "Connected painters", "none", C_DIM);
     } else {
@@ -469,7 +611,7 @@ void view_draw(const app_t* a) {
     draw_canvas(a);
     draw_header(a);
     draw_palette(a);
-    if (a->menu_open) draw_menu(a);
+    if (a->menu.open) draw_menu(a);
     if (a->list_open) draw_list(a);
     if (a->edit != EDIT_NONE) draw_editor(a);
 }

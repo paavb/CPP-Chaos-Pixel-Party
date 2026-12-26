@@ -1,5 +1,22 @@
 # Updating Chaos Pixel Party (CPP)
 
+## From CPP 0.2.2 to 0.3.0
+
+0.3.0 adds beacon positions on the grid, simplifies the Esc menu and adds a help screen
+(`docs/RELEASE_NOTES_0.3.0.md`). Drawings, settings and the app's identity are kept, with one deliberate change:
+**a beacon on D2 becomes "not placed"** (D2 was every beacon's default). Its D2 drawing stays on the badge; place the
+beacon on D2 again (Esc → Beacon → Position) and it is back. Other zones stay placed.
+
+1. Serve the 0.3.0 flasher from the project root: `python3 -m http.server -d cpc-installer 8000`, open
+   <http://localhost:8000> in Chrome or Edge.
+2. *Use the published build* → *Install or update CPP*. The confirmation must say **update**, version 0.2.2 →
+   **0.3.0**, revision 1 → 1, your other apps listed as staying, regions inside 0x420000–0xC1FFFF.
+3. The start screen shows `CPP 0.3.0 (revision 1)`. On the canvas, Esc shows the new menu and `H` the help.
+4. Beacons: place each one on its cell (Esc → Beacon → Position), then `docs/TEST_PLAN.md` section 10.
+
+**Rollback to 0.2.2 rev 1:** files in `dist/cpp-0.2.2-rev1/`, served from a separate flasher copy
+(`docs/BUILD_RELEASE_AND_WEBFLASHER.md` section 6).
+
 ## From CPP 0.2.1 to 0.2.2
 
 0.2.2 fixes the Bluetooth start on the WHY2025 badge (error 262) (`docs/RELEASE_NOTES_0.2.2.md`). Settings,

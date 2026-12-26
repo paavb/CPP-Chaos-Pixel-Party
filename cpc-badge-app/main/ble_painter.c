@@ -17,6 +17,7 @@
 
 #include "app.h"
 #include "ble.h"
+#include "catchup.h"
 #include "store.h"
 
 static const char* TAG = "cpc-painter";
@@ -24,7 +25,7 @@ static const char* TAG = "cpc-painter";
 static const ble_uuid128_t u_svc = CPC_UUID128(CPC_UUID_SERVICE), u_info = CPC_UUID128(CPC_UUID_INFO),
                            u_chal = CPC_UUID128(CPC_UUID_CHALLENGE), u_auth = CPC_UUID128(CPC_UUID_AUTH),
                            u_snap = CPC_UUID128(CPC_UUID_SNAPSHOT), u_event = CPC_UUID128(CPC_UUID_EVENT),
-                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY);
+                           u_notify = CPC_UUID128(CPC_UUID_NOTIFY), u_pos = CPC_UUID128(CPC_UUID_POSITION);
 
 // ---- state shared with NimBLE callbacks ----
 static SemaphoreHandle_t op_sem, conn_sem;
@@ -32,7 +33,7 @@ static volatile int      op_status, conn_status;
 static uint8_t           op_buf[256];
 static uint16_t          op_len;
 static uint16_t          svc_start, svc_end;
-static uint16_t          h_info, h_chal, h_auth, h_snap, h_event, h_notify;
+static uint16_t          h_info, h_chal, h_auth, h_snap, h_event, h_notify, h_pos;  // h_pos: 0 on a 1.0 beacon
 static volatile bool     synced, scanning, connected;
 static volatile uint16_t conn_handle = BLE_HS_CONN_HANDLE_NONE;
 
@@ -50,6 +51,9 @@ static volatile bool  need_resync, need_auth;
 static uint32_t       auth_renew_ms;
 static bool           view_dirty;
 static cpc_canvas_t*  snap;  // snapshot being fetched (PSRAM)
+static catchup_t*     keep;  // pixels that arrive during loading (PSRAM)
+static bool           place_req;                  // a placement to send to the connected beacon (0.3.0)
+static char           place_zone[CPC_ZONE_LEN];
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
@@ -57,7 +61,11 @@ static void set_link(link_t l, bool authorized) {
     app_lock();
     app.link       = l;
     app.authorized = authorized;
-    if (l != LINK_CONNECTED) app.beacon_trusted = false;
+    if (l != LINK_CONNECTED) {
+        app.beacon_trusted  = false;
+        app.pobs.unplaced   = false;
+        app.place_supported = false;
+    }
     app_unlock();
 }
 
@@ -86,6 +94,7 @@ static int on_chr(uint16_t ch, const struct ble_gatt_error* err, const struct bl
         else if (ble_uuid_cmp(u, &u_snap.u) == 0) h_snap = chr->val_handle;
         else if (ble_uuid_cmp(u, &u_event.u) == 0) h_event = chr->val_handle;
         else if (ble_uuid_cmp(u, &u_notify.u) == 0) h_notify = chr->val_handle;
+        else if (ble_uuid_cmp(u, &u_pos.u) == 0) h_pos = chr->val_handle;
     } else {
         op_done(err->status == BLE_HS_EDONE ? 0 : err->status);
     }
@@ -121,6 +130,18 @@ static bool track_seq(uint32_t seq) {
     return true;
 }
 
+// A pixel the beacon accepted. While a canvas loads it is kept for the end of the loading (catchup.h) and only
+// shown; otherwise it is applied in order.
+static void accepted_pixel(uint32_t seq, uint16_t x, uint16_t y, cpc_rgb_t rgb) {
+    if (keep->active) {
+        catchup_add(keep, seq, x, y, rgb);
+        cpc_canvas_set(&app.view, x, y, rgb);
+    } else if (track_seq(seq)) {
+        cpc_canvas_set(&app.view, x, y, rgb);
+        view_dirty = true;
+    }
+}
+
 static void handle_notify(const uint8_t* d, uint16_t len) {
     app_lock();
     if (d[0] == CPC_N_ACK && len == CPC_N_ACK_LEN) {
@@ -131,11 +152,9 @@ static void handle_notify(const uint8_t* d, uint16_t len) {
             pending_t* p = &app.pending[i];
             if (!p->used || p->event_id != id) continue;
             if (status == CPC_ACCEPTED || status == CPC_DUPLICATE) {
-                if (status == CPC_ACCEPTED) {
-                    if (track_seq(seq))
-                        cpc_canvas_set(&app.view, p->x, p->y, p->op == CPC_OP_ERASE ? CPC_BACKGROUND : p->rgb);
-                    app.accepted++;
-                }
+                // DUPLICATE: accepted earlier, with this sequence number (its first answer got lost)
+                accepted_pixel(seq, p->x, p->y, p->op == CPC_OP_ERASE ? CPC_BACKGROUND : p->rgb);
+                if (status == CPC_ACCEPTED) app.accepted++;
                 p->used    = false;
                 view_dirty = true;
             } else if (status == CPC_REJ_UNAUTH) {
@@ -148,12 +167,24 @@ static void handle_notify(const uint8_t* d, uint16_t len) {
             }
             break;
         }
-    } else if (d[0] == CPC_N_PIXEL && len == CPC_N_PIXEL_LEN) {
-        uint32_t seq = cpc_get32(d + 1);
-        if (track_seq(seq)) {
-            cpc_canvas_set(&app.view, cpc_get16(d + 5), cpc_get16(d + 7), CPC_RGB(d[9], d[10], d[11]));
-            view_dirty = true;
+    } else if (d[0] == CPC_N_POS && len == CPC_N_POS_LEN) {  // the beacon's answer to our placement (0.3.0)
+        cpc_pos_status_t st;
+        cpc_position_t   p;
+        if (cpc_pos_result_decode(d, len, &st, &p)) {
+            app.place = p;
+            char z[CPC_ZONE_LEN + 1];
+            cpc_zone_str(p.zone, z);
+            const char* where = z[0] ? z : "not placed";
+            switch (st) {
+                case CPC_POS_APPLIED: app_message("beacon placed: %s (it reconnects now)", where); break;
+                case CPC_POS_UNCHANGED: app_message("beacon was already there: %s", where); break;
+                case CPC_POS_STALE: app_message("someone placed it meanwhile: now %s. Check, then try again", where); break;
+                case CPC_POS_INVALID: app_message("the beacon refused that position"); break;
+                default: app_message("not allowed to place this beacon (%d)", st); break;
+            }
         }
+    } else if (d[0] == CPC_N_PIXEL && len == CPC_N_PIXEL_LEN) {
+        accepted_pixel(cpc_get32(d + 1), cpc_get16(d + 5), cpc_get16(d + 7), CPC_RGB(d[9], d[10], d[11]));
     }
     app_unlock();
 }
@@ -330,48 +361,109 @@ static bool authenticate(void) {
 // Reads the zone metadata; returns false if this is not a compatible beacon of our venue.
 static bool read_info(uint32_t* head_seq) {
     if (gread(h_info) != 0 || op_len != CPC_INFO_LEN) return false;
-    if (op_buf[0] != CPC_PROTO_MAJOR || cpc_get32(op_buf + 2) != app.venue_token ||
-        cpc_get16(op_buf + 6) != VENUE_CONFIG_VERSION || cpc_get16(op_buf + 12) != ZONE_W ||
-        cpc_get16(op_buf + 14) != ZONE_H) {
-        app_message("beacon has another venue, version or canvas size");
+    if (cpc_get32(op_buf + 2) != app.venue_token) {
+        app_message("this beacon belongs to another venue");
+        return false;
+    }
+    // everything must fit the canvas format of its advertisement (0.4.0)
+    if (op_buf[0] != app.fmt->proto_major || cpc_get16(op_buf + 6) != app.fmt->config_version ||
+        cpc_get16(op_buf + 12) != app.fmt->w || cpc_get16(op_buf + 14) != app.fmt->h) {
+        app_message("this beacon uses another canvas");
         return false;
     }
     app_lock();
     memcpy(app.zone, op_buf + 8, CPC_ZONE_LEN);
     app.zone[CPC_ZONE_LEN] = 0;
+    app.pobs.unplaced      = !cpc_zone_placed(app.zone);  // 0.3.0: connected, but nothing to draw on yet
     app_unlock();
     *head_seq = cpc_get32(op_buf + 20);
     return true;
 }
 
-static bool fetch_snapshot(void) {
-    for (int attempt = 0; attempt < 3; attempt++) {
-        uint32_t head0, head1;
-        if (!read_info(&head0)) return false;
-        cpc_canvas_init(snap, ZONE_W, ZONE_H, CPC_BACKGROUND);
-        uint16_t off = 0, total = (uint16_t)cpc_canvas_bytes(snap);
-        while (off < total) {
-            uint8_t o[2];
-            cpc_put16(o, off);
-            if (gwrite(h_snap, o, 2) != 0 || gread(h_snap) != 0 || op_len < 5) return false;
-            if (cpc_get16(op_buf) != off || cpc_get16(op_buf + 2) != total) return false;
-            uint16_t n = op_len - 4;
-            memcpy(snap->px + off, op_buf + 4, n);
-            off += n;
-        }
-        if (!read_info(&head1)) return false;
-        if (head1 == head0) {  // nothing changed while we read: consistent
-            app_lock();
-            memcpy(app.view.px, snap->px, total);
-            app.last_seq = head1;
-            need_resync  = false;
-            view_dirty   = true;
-            app_unlock();
-            ESP_LOGI(TAG, "snapshot %u bytes at seq %lu", total, (unsigned long)head1);
-            return true;
-        }
+// The beacon's position (0.3.0); a 1.0 beacon has no POSITION characteristic: it cannot be placed from here.
+static void read_position(void) {
+    cpc_position_t p = {{0}, 0};
+    bool           ok = h_pos && gread(h_pos) == 0 && cpc_pos_info_decode(op_buf, op_len, &p);
+    app_lock();
+    app.place_supported = ok;
+    if (ok) {
+        app.place = p;
+    } else {
+        memcpy(app.place.zone, app.zone, CPC_ZONE_LEN);
+        app.place.version = 0;
     }
-    return false;
+    app_unlock();
+}
+
+typedef enum { LOAD_OK = 0, LOAD_AGAIN, LOAD_LOST } load_t;
+
+// One attempt to read the whole canvas. Its last pixels may still be on their way when INFO already counts them
+// (notifications travel separately from reads), so those get a moment before the attempt is given up.
+#define CATCHUP_WAIT_MS 1500
+
+static load_t load_canvas(uint32_t* head) {
+    uint32_t head0, head1;
+    if (!read_info(&head0)) return LOAD_LOST;
+    cpc_canvas_init(snap, app.fmt->w, app.fmt->h, CPC_BACKGROUND);
+    uint16_t off = 0, total = (uint16_t)cpc_canvas_bytes(snap);
+    while (off < total) {
+        uint8_t o[2];
+        cpc_put16(o, off);
+        if (gwrite(h_snap, o, 2) != 0 || gread(h_snap) != 0 || op_len < 5) return LOAD_LOST;
+        uint16_t n = op_len - 4;
+        if (cpc_get16(op_buf) != off || cpc_get16(op_buf + 2) != total || n > total - off) return LOAD_LOST;
+        memcpy(snap->px + off, op_buf + 4, n);
+        off += n;
+    }
+    if (!read_info(&head1)) return LOAD_LOST;
+    for (uint32_t start = now_ms();;) {
+        app_lock();
+        catchup_status_t st = catchup_check(keep, head0, head1);
+        if (st == CATCHUP_OK) {
+            bool gap;
+            *head = catchup_apply(keep, snap, head0, &gap);
+            memcpy(app.view.px, snap->px, total);
+            app.last_seq = *head;
+            need_resync  = gap;  // one after head1 was lost: this canvas is good, the next load repairs the rest
+            view_dirty   = true;
+            catchup_end(keep);  // from here on pixels are applied as they come, in the same lock
+            app_unlock();
+            return LOAD_OK;
+        }
+        app_unlock();
+        if (st == CATCHUP_FULL || now_ms() - start >= CATCHUP_WAIT_MS) return LOAD_AGAIN;
+        if (!connected) return LOAD_LOST;
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+static bool fetch_snapshot(void) {
+    if (app.pobs.unplaced) {  // no canvas until the beacon is placed: show an empty one
+        app_lock();
+        cpc_canvas_init(&app.view, app.fmt->w, app.fmt->h, CPC_BACKGROUND);
+        need_resync = false;
+        view_dirty  = false;
+        app_unlock();
+        return true;
+    }
+    // Others may keep drawing: their pixels are kept while we read and repeated on the result (catchup.h).
+    bool ok = false, lost = false;
+    for (int attempt = 0; attempt < 3 && !ok && !lost; attempt++) {
+        uint32_t head = 0;
+        app_lock();
+        catchup_begin(keep);
+        app_unlock();
+        switch (load_canvas(&head)) {
+            case LOAD_OK: ok = true; break;
+            case LOAD_LOST: lost = true; break;
+            case LOAD_AGAIN: ESP_LOGI(TAG, "canvas not complete, loading again"); break;
+        }
+        if (ok) ESP_LOGI(TAG, "canvas loaded, seq %lu", (unsigned long)head);
+    }
+    app_lock();
+    catchup_end(keep);
+    app_unlock();
+    return ok;
 }
 
 static bool open_session(void) {
@@ -384,7 +476,7 @@ static bool open_session(void) {
     svc_start = svc_end = 0;
     drain_op();
     if (ble_gattc_disc_svc_by_uuid(conn_handle, &u_svc.u, on_svc, NULL) != 0 || wait_op(4000) != 0) return false;
-    h_info = h_chal = h_auth = h_snap = h_event = h_notify = 0;
+    h_info = h_chal = h_auth = h_snap = h_event = h_notify = h_pos = 0;
     drain_op();
     if (ble_gattc_disc_all_chrs(conn_handle, svc_start, svc_end, on_chr, NULL) != 0 || wait_op(4000) != 0)
         return false;
@@ -398,10 +490,11 @@ static bool open_session(void) {
     // notifications on: the CCCD directly follows the value handle in NimBLE's GATT server (our beacon)
     uint8_t on[2] = {1, 0};
     if (gwrite(h_notify + 1, on, 2) != 0) return false;
+    read_position();
     // show the cached picture of this zone while the snapshot loads
     app_lock();
     uint32_t cached_seq;
-    if (store_load_view(app.venue_token, app.zone, &app.view, &cached_seq)) view_dirty = false;
+    if (!app.pobs.unplaced && store_load_view(app.venue_token, app.zone, app.fmt, &app.view, &cached_seq)) view_dirty = false;
     app_unlock();
     return fetch_snapshot();
 }
@@ -413,7 +506,7 @@ static void send_pending(void) {
         bool    send = false;
         app_lock();
         pending_t* p = &app.pending[i];
-        if (p->used && memcmp(p->zone, app.zone, CPC_ZONE_LEN) != 0) {
+        if (p->used && (p->format != app.fmt->format || memcmp(p->zone, app.zone, CPC_ZONE_LEN) != 0)) {
             p->used = false;  // drawn in another zone before a handover: that beacon never confirmed it
             app_message("unconfirmed pixels of the previous zone dropped");
         } else if (p->used && (p->sent_ms == 0 || t - p->sent_ms > 2500)) {
@@ -421,7 +514,8 @@ static void send_pending(void) {
                 p->used = false;  // gave up: the beacon's pixel stays
                 app_message("a pixel was not confirmed and was dropped");
             } else {
-                cpc_event_t e = {.proto_major = CPC_PROTO_MAJOR, .op = p->op, .config_version = VENUE_CONFIG_VERSION,
+                cpc_event_t e = {.proto_major = app.fmt->proto_major, .op = p->op,
+                                 .config_version = app.fmt->config_version,
                                  .venue_token = app.venue_token, .event_id = p->event_id, .device_id = app.device_id,
                                  .x = p->x, .y = p->y, .rgb = p->rgb};
                 memcpy(e.zone, app.zone, CPC_ZONE_LEN);
@@ -480,6 +574,13 @@ static void painter_task(void* arg) {
                 memcpy(app.zone, seen->adv.zone, CPC_ZONE_LEN);
                 app.zone[CPC_ZONE_LEN] = 0;
                 app.rssi               = (int)seen->rssi_ema;
+                // The canvas format is the beacon's (0.4.0). Another one than before: nothing of the old canvas is
+                // shown or saved as the new one; its waiting pixels are dropped in send_pending.
+                const cpc_format_t* f = cpc_format_by_major(seen->adv.proto_major);
+                if (f != app.fmt) {
+                    app_set_format(&app, f);
+                    view_dirty = false;
+                }
             }
             app_unlock();
             if (target && a) {
@@ -531,6 +632,19 @@ static void painter_task(void* arg) {
             continue;
         }
         send_pending();
+        bool place = false;
+        uint8_t pw[CPC_POS_WRITE_LEN];
+        app_lock();
+        if (place_req && app.authorized && app.place_supported) {
+            cpc_pos_write_t w = {.base_version = app.place.version, .device_id = app.device_id};
+            memcpy(w.zone, place_zone, CPC_ZONE_LEN);
+            cpc_pos_write_sign(&w, app.beacon_id, session_key);
+            cpc_pos_write_encode(&w, pw);
+            place = true;
+        }
+        place_req = false;
+        app_unlock();
+        if (place && gwrite(h_pos, pw, sizeof(pw)) != 0) app_message("could not send the position: try again");
         if (t - last_handover > 1000) {  // hand over only to a clearly better beacon (hysteresis in the core)
             last_handover = t;
             app_lock();
@@ -550,7 +664,7 @@ static void painter_task(void* arg) {
             app_lock();
             view_dirty = false;
             app_unlock();
-            store_save_view(app.venue_token, app.zone, &app.view, app.last_seq);
+            store_save_view(app.venue_token, app.zone, app.fmt, &app.view, app.last_seq);
         }
         vTaskDelay(pdMS_TO_TICKS(40));
     }
@@ -561,7 +675,8 @@ void painter_start(void) {
     op_sem   = xSemaphoreCreateBinary();
     conn_sem = xSemaphoreCreateBinary();
     snap     = heap_caps_calloc(1, sizeof(cpc_canvas_t), MALLOC_CAP_SPIRAM);
-    if (!snap) {
+    keep     = heap_caps_calloc(1, sizeof(catchup_t), MALLOC_CAP_SPIRAM);
+    if (!snap || !keep) {
         app_message("out of memory");
         set_link(LINK_NO_RADIO, false);
         return;
@@ -572,7 +687,6 @@ void painter_start(void) {
     cpc_device_key(venue_secret, app.device_id, device_key);  // this badge's individual key
     memset(venue_secret, 0, sizeof(venue_secret));
     cpc_selector_init(&sel, app.venue_token);
-    cpc_canvas_init(&app.view, ZONE_W, ZONE_H, CPC_BACKGROUND);
     const ble_role_t r = {.on_sync = on_sync, .on_stop = on_stop};
     xTaskCreatePinnedToCore(painter_task, "cpc-painter", 6144, NULL, 5, NULL, 1);
     ble_set_role(&r);  // Bluetooth already on (switched on before the role): scanning starts now
@@ -585,6 +699,11 @@ void painter_start(void) {
 
 void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
     app_lock();
+    if (app.authorized && app.pobs.unplaced) {
+        app_message("%s", painter_diag_hint(PD_UNPLACED));
+        app_unlock();
+        return;
+    }
     if (!app.authorized) {
         // say what is actually missing (Bluetooth, scanner, no beacon, refused, connecting...)
         painter_diag_t d = painter_diagnose(&app.bt, &app.pobs, now_ms());
@@ -592,11 +711,15 @@ void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
         app_unlock();
         return;
     }
+    if (!cpc_canvas_in_bounds(&app.view, x, y)) {  // the canvas format changed since the key was pressed
+        app_unlock();
+        return;
+    }
     // one pending entry per cell is enough: a newer colour replaces an unsent one
     pending_t* slot = NULL;
     for (int i = 0; i < PENDING_MAX; i++) {
         pending_t* p = &app.pending[i];
-        if (p->used && p->x == x && p->y == y && p->sent_ms == 0) { slot = p; break; }
+        if (p->used && p->format == app.fmt->format && p->x == x && p->y == y && p->sent_ms == 0) { slot = p; break; }
     }
     for (int i = 0; i < PENDING_MAX && !slot; i++)
         if (!app.pending[i].used) slot = &app.pending[i];
@@ -605,13 +728,24 @@ void painter_paint(int x, int y, cpc_rgb_t rgb, uint8_t op) {
         app_unlock();
         return;
     }
-    *slot = (pending_t){.used = true, .event_id = ((uint64_t)boot_nonce << 32) | ++counter, .x = (uint16_t)x,
+    *slot = (pending_t){.used = true, .format = app.fmt->format, .event_id = ((uint64_t)boot_nonce << 32) | ++counter, .x = (uint16_t)x,
                         .y = (uint16_t)y, .op = op, .rgb = rgb};
     memcpy(slot->zone, app.zone, CPC_ZONE_LEN);
     app_unlock();
 }
 
 void painter_resync(void) { need_resync = true; }
+
+bool painter_place(const char zone[CPC_ZONE_LEN]) {
+    app_lock();
+    bool ok = connected && app.authorized && app.place_supported;
+    if (ok) {
+        memcpy(place_zone, zone, CPC_ZONE_LEN);
+        place_req = true;
+    }
+    app_unlock();
+    return ok;
+}
 
 void painter_choose(uint32_t beacon_id) {
     app_lock();
@@ -627,7 +761,8 @@ void painter_tick(uint32_t now) {
     for (int i = 0; i < n; i++) {
         app_list[i].beacon_id = l[i]->adv.beacon_id;
         cpc_zone_str(l[i]->adv.zone, app_list[i].zone);
-        app_list[i].rssi = (int)l[i]->rssi_ema;
+        app_list[i].rssi   = (int)l[i]->rssi_ema;
+        app_list[i].format = cpc_format_by_major(l[i]->adv.proto_major)->format;
     }
     app_list_n = n;
     // what the diagnosis needs: beacons of this venue heard, and why the best one is not connected (yet)
@@ -637,19 +772,21 @@ void painter_tick(uint32_t now) {
     if (n && !connected) {
         const cpc_beacon_seen_t* b = l[0];
         if (app.set.select_mode == CPC_SELECT_MANUAL && !manual_choice)
-            snprintf(app.detect_hint, sizeof(app.detect_hint), "manual selection: choose it with F1 > Choose beacon");
+            snprintf(app.detect_hint, sizeof(app.detect_hint), "manual selection: Esc > Beacon > Choose beacon");
         else if (b->rssi_ema < sel.min_rssi)
             snprintf(app.detect_hint, sizeof(app.detect_hint), "signal too weak: %d dBm (needs %d)", (int)b->rssi_ema,
                      (int)sel.min_rssi);
         else if (now - b->first_seen_ms < sel.dwell_ms)
             snprintf(app.detect_hint, sizeof(app.detect_hint), "heard just now: connecting in a moment");
+        else if (!cpc_zone_placed(b->adv.zone))
+            snprintf(app.detect_hint, sizeof(app.detect_hint), "beacon not placed: Esc > Beacon > Choose beacon");
         else if (!(b->adv.flags & CPC_ADV_FLAG_OPEN))
             snprintf(app.detect_hint, sizeof(app.detect_hint), "beacon is not accepting painters");
     }
     static uint32_t last_hint;
     if (app.set.select_mode == CPC_SELECT_MANUAL && !manual_choice && !connected && now - last_hint > 5000) {
         last_hint = now;
-        app_message("manual mode: F1 > Choose beacon");
+        app_message("manual mode: Esc > Beacon > Choose beacon");
     }
     app_unlock();
 }

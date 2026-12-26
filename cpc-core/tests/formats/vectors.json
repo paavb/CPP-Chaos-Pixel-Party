@@ -1,0 +1,233 @@
+{
+ "drawings": [
+  {
+   "file": "drawings/corners-40x36.rgb",
+   "format": 1,
+   "width": 40,
+   "height": 36,
+   "sha256": "9187bd80d01bd5d79b81435340088888ff02a12009eedb1cd9ef5d2258ee70b3",
+   "pixels": [
+    [
+     0,
+     0,
+     "FF0000"
+    ],
+    [
+     39,
+     0,
+     "00FF00"
+    ],
+    [
+     0,
+     35,
+     "0000FF"
+    ],
+    [
+     39,
+     35,
+     "000000"
+    ],
+    [
+     7,
+     3,
+     "FFFFFF"
+    ]
+   ]
+  },
+  {
+   "file": "drawings/gradient-40x36.rgb",
+   "format": 1,
+   "width": 40,
+   "height": 36,
+   "sha256": "4e261829d663ef914e5277bfbccfe6e2e2f5e94815225806590999e26c130c30",
+   "pixels": [
+    [
+     0,
+     0,
+     "000000"
+    ],
+    [
+     39,
+     0,
+     "C30027"
+    ],
+    [
+     0,
+     35,
+     "00AF91"
+    ],
+    [
+     39,
+     35,
+     "C3AFB8"
+    ],
+    [
+     7,
+     3,
+     "230F7F"
+    ]
+   ]
+  },
+  {
+   "file": "drawings/empty-40x36.rgb",
+   "format": 1,
+   "width": 40,
+   "height": 36,
+   "sha256": "234529bba9f975fe94d1d8b4c62715dfd1790c412db974739e8ecda8133cafcf",
+   "pixels": [
+    [
+     0,
+     0,
+     "FFFFFF"
+    ],
+    [
+     39,
+     0,
+     "FFFFFF"
+    ],
+    [
+     0,
+     35,
+     "FFFFFF"
+    ],
+    [
+     39,
+     35,
+     "FFFFFF"
+    ],
+    [
+     7,
+     3,
+     "FFFFFF"
+    ]
+   ]
+  },
+  {
+   "file": "drawings/corners-48x48.rgb",
+   "format": 2,
+   "width": 48,
+   "height": 48,
+   "sha256": "04c953ab5ed59762dc1185e0546962c88be597ce874dbcf6dc43541966a1fc54",
+   "pixels": [
+    [
+     0,
+     0,
+     "FF0000"
+    ],
+    [
+     47,
+     0,
+     "00FF00"
+    ],
+    [
+     0,
+     47,
+     "0000FF"
+    ],
+    [
+     47,
+     47,
+     "000000"
+    ],
+    [
+     7,
+     3,
+     "FFFFFF"
+    ]
+   ]
+  },
+  {
+   "file": "drawings/gradient-48x48.rgb",
+   "format": 2,
+   "width": 48,
+   "height": 48,
+   "sha256": "d0e15ac8b532045608314185ffcd797960064071f525308b254f6488ffa9e433",
+   "pixels": [
+    [
+     0,
+     0,
+     "000000"
+    ],
+    [
+     47,
+     0,
+     "EB002F"
+    ],
+    [
+     0,
+     47,
+     "00EBF8"
+    ],
+    [
+     47,
+     47,
+     "EBEB2C"
+    ],
+    [
+     7,
+     3,
+     "230F97"
+    ]
+   ]
+  },
+  {
+   "file": "drawings/empty-48x48.rgb",
+   "format": 2,
+   "width": 48,
+   "height": 48,
+   "sha256": "82eec5ad244bc79d0380bffcca90f9121334b8494ad52e593baff095a42b9583",
+   "pixels": [
+    [
+     0,
+     0,
+     "FFFFFF"
+    ],
+    [
+     47,
+     0,
+     "FFFFFF"
+    ],
+    [
+     0,
+     47,
+     "FFFFFF"
+    ],
+    [
+     47,
+     47,
+     "FFFFFF"
+    ],
+    [
+     7,
+     3,
+     "FFFFFF"
+    ]
+   ]
+  }
+ ],
+ "bluetooth": {
+  "venue": "40C3",
+  "passphrase": "test-passphrase",
+  "zone": "D3",
+  "beacon_id": "11223344",
+  "device_id": "55667788",
+  "head_seq": 1843,
+  "beacon_nonce": "000102030405060708090a0b0c0d0e0f",
+  "painter_nonce": "6465666768696a6b6c6d6e6f70717273",
+  "session_key": "df2e0632cf0883ae01671c1021da9f532fd22ff0f64af35ef17fba803ead1aa1",
+  "formats": [
+   {
+    "format": 1,
+    "advertisement": "ffff435001017ef3dee4443322114433000001",
+    "info": "01017ef3dee401004433000028002400443322113307000001",
+    "paint_last_pixel_FFCC99": "010101007ef3dee4443300000100000004030201887766550000000027002300ffcc99000bfddc1df0539cd8"
+   },
+   {
+    "format": 2,
+    "advertisement": "ffff435002007ef3dee4443322114433000001",
+    "info": "02007ef3dee402004433000030003000443322113307000001",
+    "paint_last_pixel_FFCC99": "020102007ef3dee444330000010000000403020188776655000000002f002f00ffcc990024cfb7e099540ec6"
+   }
+  ]
+ }
+}

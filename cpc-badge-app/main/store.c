@@ -1,7 +1,9 @@
 // Settings (NVS) and artwork files (/int, the launcher's internal FAT partition "locfd").
 // Files are written to <name>.tmp and then renamed, so a power cut never leaves half a canvas.
 #include "store.h"
+#include "edit.h"
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,21 +20,53 @@ void settings_defaults(settings_t* s) {
     memset(s, 0, sizeof(*s));
     strcpy(s->venue_id, "home");
     strcpy(s->passphrase, "cpc-home-test");
-    strcpy(s->zone, "D2");
+    // no zone: a beacon is "not placed" until someone places it (0.3.0; it used to be "D2" for everyone)
     s->select_mode = CPC_SELECT_AUTO;
+}
+
+// Settings blob: one version byte, then settings_t. Version 1 (CPP up to 0.2.2) ends before pos_version; version 2
+// (0.3.0) is the whole struct. Version 1 is upgraded on load (edit.c settings_upgrade_v1) and saved as version 2
+// the next time anything is saved.
+#define SETTINGS_V1_LEN offsetof(settings_t, pos_version)
+#define SETTINGS_VERSION 2
+
+// Canvas format of the beacon role: see store.h. Written before the settings: settings without it mean 40 x 36.
+#define CANVAS_KEY "canvas"
+static const cpc_format_t* canvas;
+
+const cpc_format_t* settings_canvas(void) { return canvas ? canvas : cpc_format_find(CPC_FORMAT_48X48); }
+void                settings_set_canvas(const cpc_format_t* f) { canvas = f; }
+
+static const cpc_format_t* canvas_load(nvs_handle_t h, bool have_settings) {
+    uint8_t             v = 0;
+    const cpc_format_t* f = nvs_get_u8(h, CANVAS_KEY, &v) == ESP_OK ? cpc_format_find(v) : NULL;
+    return f ? f : cpc_format_find(have_settings ? CPC_FORMAT_40X36 : CPC_FORMAT_48X48);
 }
 
 void settings_load(settings_t* s) {
     settings_defaults(s);
+    canvas = NULL;
     nvs_handle_t h;
     if (nvs_open("cpc", NVS_READONLY, &h) != ESP_OK) return;
-    size_t len = sizeof(*s);
-    settings_t t;
-    // stored as one blob with a version byte in front
-    uint8_t buf[1 + sizeof(settings_t)];
-    len = sizeof(buf);
-    if (nvs_get_blob(h, "settings", buf, &len) == ESP_OK && len == sizeof(buf) && buf[0] == 1) {
-        memcpy(&t, buf + 1, sizeof(t));
+    static uint8_t buf[1 + sizeof(settings_t)];  // read once at start
+    size_t         len = sizeof(buf);
+    settings_t     t;
+    bool           ok  = false;
+    esp_err_t      res = nvs_get_blob(h, "settings", buf, &len);
+    canvas             = canvas_load(h, res != ESP_ERR_NVS_NOT_FOUND);  // also when they cannot be read
+    if (res == ESP_OK) {
+        if (buf[0] == SETTINGS_VERSION && len == sizeof(buf)) {
+            memcpy(&t, buf + 1, sizeof(t));
+            ok = true;
+        } else if (buf[0] == 1 && len == 1 + SETTINGS_V1_LEN) {
+            memset(&t, 0, sizeof(t));
+            memcpy(&t, buf + 1, SETTINGS_V1_LEN);
+            settings_upgrade_v1(&t);
+            ok = true;
+            ESP_LOGI(TAG, "settings of an earlier version upgraded (position: %s)", t.zone[0] ? t.zone : "not placed");
+        }
+    }
+    if (ok) {
         t.venue_id[sizeof(t.venue_id) - 1]     = 0;
         t.passphrase[sizeof(t.passphrase) - 1] = 0;
         t.zone[sizeof(t.zone) - 1]             = 0;
@@ -51,8 +85,9 @@ void settings_save(const settings_t* s) {
         return;
     }
     uint8_t buf[1 + sizeof(settings_t)];
-    buf[0] = 1;
+    buf[0] = SETTINGS_VERSION;
     memcpy(buf + 1, s, sizeof(*s));
+    nvs_set_u8(h, CANVAS_KEY, settings_canvas()->format);
     nvs_set_blob(h, "settings", buf, sizeof(buf));
     nvs_commit(h);
     nvs_close(h);
@@ -75,13 +110,16 @@ bool store_mount(void) {
     return mounted;
 }
 
-static void path(char* out, size_t n, uint32_t venue, const char* zone, const char* ext) {
+static void path(char* out, size_t n, uint32_t venue, const char* zone, const cpc_format_t* fmt, const char* ext) {
     char z[CPC_ZONE_LEN + 1] = {0};
     for (int i = 0; i < CPC_ZONE_LEN && zone[i]; i++) {
         char c = zone[i];
         z[i]   = ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : '_';
     }
-    snprintf(out, n, "/int/cpc/%08lx_%s.%s", (unsigned long)venue, z, ext);
+    char full[16];  // 40 x 36 keeps the names it always had
+    if (fmt->format == CPC_FORMAT_40X36) snprintf(full, sizeof(full), "%s", ext);
+    else snprintf(full, sizeof(full), "f%u.%s", fmt->format, ext);
+    snprintf(out, n, "/int/cpc/%08lx_%s.%s", (unsigned long)venue, z, full);
 }
 
 static bool write_atomic(const char* final, const void* data, size_t len) {
@@ -109,41 +147,63 @@ static size_t read_all(const char* p, uint8_t* buf, size_t cap) {
     return n;
 }
 
-bool store_load_zone(uint32_t venue, const char* zone, cpc_authority_t* out) {
-    if (!mounted) return false;
-    static uint8_t buf[16 * 1024];
-    char           p[64];
-    path(p, sizeof(p), venue, zone, "bin");
-    size_t n = read_all(p, buf, sizeof(buf));
-    if (!n) {  // a .tmp left by a power cut during rename is complete: try it
-        char t[80];
-        snprintf(t, sizeof(t), "%s.tmp", p);
-        n = read_all(t, buf, sizeof(buf));
+// Never drops artwork: renames a file that cannot be used here to <name>.bad, .bad2, .bad3... (the first free name).
+static void set_aside(const char* p) {
+    struct stat st;
+    if (stat(p, &st) != 0) return;
+    char bad[88];
+    for (int i = 1; i < 1000; i++) {
+        if (i == 1) snprintf(bad, sizeof(bad), "%s.bad", p);
+        else snprintf(bad, sizeof(bad), "%s.bad%d", p, i);
+        if (stat(bad, &st) == 0) continue;
+        if (rename(p, bad) == 0) ESP_LOGW(TAG, "%s cannot be used here, kept as %s", p, bad);
+        else ESP_LOGE(TAG, "%s cannot be used here and could not be renamed (errno %d)", p, errno);
+        return;
     }
-    bool ok = n && cpc_authority_load(out, buf, n);
-    if (n && !ok) {
-        // never silently drop artwork: keep the unreadable file aside
-        char bad[80];
-        snprintf(bad, sizeof(bad), "%s.bad", p);
-        rename(p, bad);
-        ESP_LOGW(TAG, "%s unreadable, kept as %s", p, bad);
-    }
-    return ok;
 }
 
-bool store_save_zone(uint32_t venue, const char* zone, const uint8_t* blob, size_t len) {
+// The drawing in the file is the one its name says: this venue, zone and canvas format.
+static bool fits(const cpc_authority_t* a, uint32_t venue, const char* zone, const cpc_format_t* fmt) {
+    char z[CPC_ZONE_LEN];
+    cpc_zone_set(z, zone);
+    return a->venue_token == venue && cpc_zone_eq(a->zone, z) && a->config_version == fmt->config_version &&
+           a->canvas.w == fmt->w && a->canvas.h == fmt->h;
+}
+
+bool store_load_zone(uint32_t venue, const char* zone, const cpc_format_t* fmt, cpc_authority_t* out) {
+    if (!mounted) return false;
+    static uint8_t buf[16 * 1024];
+    char           p[64], t[80];
+    path(p, sizeof(p), venue, zone, fmt, "bin");
+    snprintf(t, sizeof(t), "%s.tmp", p);
+    const char* src = p;
+    size_t      n   = read_all(p, buf, sizeof(buf));
+    if (!n) {  // a .tmp left by a power cut during rename is complete: try it
+        src = t;
+        n   = read_all(t, buf, sizeof(buf));
+    }
+    if (!n) return false;
+    if (cpc_authority_load(out, buf, n) && fits(out, venue, zone, fmt)) return true;
+    // the events logged after this drawing belong to it
+    set_aside(src);
+    path(p, sizeof(p), venue, zone, fmt, "log");
+    set_aside(p);
+    return false;
+}
+
+bool store_save_zone(uint32_t venue, const char* zone, const cpc_format_t* fmt, const uint8_t* blob, size_t len) {
     if (!mounted) return false;
     char p[64];
-    path(p, sizeof(p), venue, zone, "bin");
+    path(p, sizeof(p), venue, zone, fmt, "bin");
     bool ok = write_atomic(p, blob, len);
     if (!ok) ESP_LOGW(TAG, "saving %s failed (errno %d)", p, errno);
     return ok;
 }
 
-void store_append_log(uint32_t venue, const char* zone, const cpc_event_t* ev, int n) {
+void store_append_log(uint32_t venue, const char* zone, const cpc_format_t* fmt, const cpc_event_t* ev, int n) {
     if (!mounted) return;
     char p[64];
-    path(p, sizeof(p), venue, zone, "log");
+    path(p, sizeof(p), venue, zone, fmt, "log");
     FILE* f = fopen(p, "ab");
     if (!f) return;
     for (int i = 0; i < n; i++) {
@@ -156,37 +216,45 @@ void store_append_log(uint32_t venue, const char* zone, const cpc_event_t* ev, i
     fclose(f);
 }
 
-int store_replay_log(uint32_t venue, const char* zone, cpc_authority_t* a) {
+int store_replay_log(uint32_t venue, const char* zone, const cpc_format_t* fmt, cpc_authority_t* a) {
     if (!mounted) return 0;
     char p[64];
-    path(p, sizeof(p), venue, zone, "log");
+    path(p, sizeof(p), venue, zone, fmt, "log");
     FILE* f = fopen(p, "rb");
     if (!f) return 0;
     uint8_t     w[CPC_EVENT_WIRE_SIZE];
     cpc_event_t e;
-    int         n = 0;
-    while (fread(w, 1, sizeof(w), f) == sizeof(w))  // a torn last record is simply not read
-        if (cpc_event_decode(w, sizeof(w), &e) && cpc_authority_replay(a, &e)) n++;
+    int         n     = 0;
+    bool        other = false;
+    while (fread(w, 1, sizeof(w), f) == sizeof(w)) {  // a torn last record is simply not read
+        if (!cpc_event_decode(w, sizeof(w), &e)) continue;
+        if (e.config_version != fmt->config_version) other = true;  // pixels of another canvas format
+        else if (cpc_authority_replay(a, &e)) n++;
+    }
     fclose(f);
+    if (other) set_aside(p);
     return n;
 }
 
-void store_clear_log(uint32_t venue, const char* zone) {
+void store_clear_log(uint32_t venue, const char* zone, const cpc_format_t* fmt) {
     if (!mounted) return;
     char p[64];
-    path(p, sizeof(p), venue, zone, "log");
+    path(p, sizeof(p), venue, zone, fmt, "log");
     unlink(p);
 }
 
-bool store_load_view(uint32_t venue, const char* zone, cpc_canvas_t* out, uint32_t* last_seq) {
+bool store_load_view(uint32_t venue, const char* zone, const cpc_format_t* fmt, cpc_canvas_t* out, uint32_t* last_seq) {
     if (!mounted) return false;
     char p[64];
-    path(p, sizeof(p), venue, zone, "view");
+    path(p, sizeof(p), venue, zone, fmt, "view");
     static uint8_t buf[8 + CPC_MAX_W * CPC_MAX_H * 3];
     size_t         n = read_all(p, buf, sizeof(buf));
     if (n < 8) return false;
     uint16_t w = cpc_get16(buf), h = cpc_get16(buf + 2);
-    if (w != ZONE_W || h != ZONE_H || n != 8 + (size_t)w * h * 3) return false;
+    if (w != fmt->w || h != fmt->h || n != 8 + (size_t)w * h * 3) {
+        set_aside(p);
+        return false;
+    }
     out->w = w;
     out->h = h;
     memcpy(out->px, buf + 8, (size_t)w * h * 3);
@@ -194,10 +262,10 @@ bool store_load_view(uint32_t venue, const char* zone, cpc_canvas_t* out, uint32
     return true;
 }
 
-void store_save_view(uint32_t venue, const char* zone, const cpc_canvas_t* c, uint32_t last_seq) {
+void store_save_view(uint32_t venue, const char* zone, const cpc_format_t* fmt, const cpc_canvas_t* c, uint32_t last_seq) {
     if (!mounted) return;
     char p[64];
-    path(p, sizeof(p), venue, zone, "view");
+    path(p, sizeof(p), venue, zone, fmt, "view");
     static uint8_t buf[8 + CPC_MAX_W * CPC_MAX_H * 3];
     cpc_put16(buf, c->w);
     cpc_put16(buf + 2, c->h);
@@ -231,12 +299,12 @@ bool store_bt_trace_read(char* out, size_t n) {
 }
 
 // ---------------------------------------------------------------- export of the saved drawing to the SD card
-export_result_t store_export_snapshot(uint32_t venue, const char* zone, char* out_path, size_t n) {
+export_result_t store_export_snapshot(uint32_t venue, const char* zone, const cpc_format_t* fmt, char* out_path, size_t n) {
     static uint8_t buf[27 + CPC_RECENT_IDS * 12 + CPC_MAX_W * CPC_MAX_H * 3 + 4];
     char           src[64];
     out_path[0] = 0;
     if (!mounted) return EXPORT_NO_SAVED;
-    path(src, sizeof(src), venue, zone, "bin");
+    path(src, sizeof(src), venue, zone, fmt, "bin");
     size_t len = read_all(src, buf, sizeof(buf));
     if (len == 0) return EXPORT_NO_SAVED;
     if (len < 31 || memcmp(buf, "CPCZ", 4) != 0 || cpc_crc32(buf, len - 4) != cpc_get32(buf + len - 4)) return EXPORT_DAMAGED;
@@ -247,7 +315,7 @@ export_result_t store_export_snapshot(uint32_t venue, const char* zone, char* ou
     }
     mkdir("/sd/cpc", 0777);
     char name[64];
-    path(name, sizeof(name), venue, zone, "cpcz");  // /int/cpc/<venue>_<zone>.cpcz
+    path(name, sizeof(name), venue, zone, fmt, "cpcz");  // /int/cpc/<venue>_<zone>.cpcz
     snprintf(out_path, n, "/sd/cpc/%s", strrchr(name, '/') + 1);
     return write_atomic(out_path, buf, len) ? EXPORT_OK : EXPORT_WRITE_FAILED;
 }
