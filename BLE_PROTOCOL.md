@@ -71,6 +71,13 @@ Final service/characteristic UUIDs, MTU and fragmentation must be based on teste
 
 RSSI varies with body obstruction, orientation, venue materials, interference and device placement. It is not a precise distance measurement and cannot prevent relay attacks. Use calibrated heuristics, smoothing, hysteresis and dwell time. Do not treat RSSI as cryptographic proof.
 
+## Status in CPP 0.3.0
+
+Protocol **1.1**: adds the POSITION characteristic (`5c1d0008`) and the POS notification, so a beacon can be placed on
+the grid from a painter, with a position version against conflicting changes. A beacon that is not placed
+advertises an all-zero zone with the "open" flag off. Everything below is unchanged. See `docs/BLE_GATT.md` and
+`docs/BEACON_POSITIONING.md`.
+
 ## Status in CPP 0.2.0
 
 The protocol as implemented is **CPC BLE protocol v1.0**, specified byte for byte in `docs/BLE_GATT.md`. CPP 0.2.0
